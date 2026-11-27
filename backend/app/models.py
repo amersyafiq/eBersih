@@ -34,15 +34,20 @@ class Campus(Base):
 
 class Zone(Base):
     __tablename__ = "Zone"
+    __table_args__ = (
+        UniqueConstraint("CampusCode", "ZoneCode", name="UQ_Zone_Campus_Code"),
+    )
 
     ZoneID = Column(Integer, primary_key=True, autoincrement=True)
     ZoneCode = Column(String(30), nullable=False, unique=True)
     ZoneName = Column(String(255), nullable=False)
     IsActive = Column(Boolean, nullable=False, server_default="1")
+    SectionCode = Column(String(30), nullable=True)
+    SectionName = Column(String(255), nullable=True)
     CampusCode = Column(String(3), ForeignKey("Campus.CampusCode"), nullable=False)
 
     campus = relationship("Campus", back_populates="zones")
-    buildings = relationship("Building", back_populates="zone")
+    blocks = relationship("Block", back_populates="zone")
     company_zones = relationship("CompanyZone", back_populates="zone")
     users = relationship("User", back_populates="zone")
     ga_schedules = relationship("GASchedule", back_populates="zone")
@@ -55,10 +60,8 @@ class Building(Base):
     BuildingCode = Column(String(5), nullable=False, unique=True)
     BuildingName = Column(String(255), nullable=False)
     IsActive = Column(Boolean, nullable=False, server_default="1")
-    ZoneID = Column(Integer, ForeignKey("Zone.ZoneID"), nullable=True)
     CampusCode = Column(String(3), ForeignKey("Campus.CampusCode"), nullable=False)
 
-    zone = relationship("Zone", back_populates="buildings")
     campus = relationship("Campus", back_populates="buildings")
     blocks = relationship("Block", back_populates="building")
 
@@ -70,8 +73,10 @@ class Block(Base):
     BlockCode = Column(String(10), nullable=False, unique=True)
     BlockName = Column(String(255), nullable=False)
     IsActive = Column(Boolean, nullable=False, server_default="1")
+    ZoneID = Column(Integer, ForeignKey("Zone.ZoneID"), nullable=True)
     BuildingID = Column(Integer, ForeignKey("Building.BuildingID"), nullable=False)
 
+    zone = relationship("Zone", back_populates="blocks")
     building = relationship("Building", back_populates="blocks")
     floors = relationship("Floor", back_populates="block")
 
@@ -100,7 +105,6 @@ class Space(Base):
     SpaceArea = Column(Float, nullable=True)
     SpaceEPU = Column(Float, nullable=True)
     IsActive = Column(Boolean, nullable=False, server_default="1")
-    QRCode = Column(String(500), nullable=True)
     FloorID = Column(Integer, ForeignKey("Floor.FloorID"), nullable=False)
     TaskGroupID = Column(Integer, ForeignKey("TaskGroup.TaskGroupID"), nullable=True)
 
@@ -191,6 +195,7 @@ class User(Base):
     PhoneNo = Column(String(20), nullable=True)
     Role = Column(String(20), nullable=False) # e.g. Cleaner / Contractor / Facility Admin 
     Category = Column(String(30), nullable=True) # e.g. Pekerja Am / Operator Mesin / Penyelia
+    Shift = Column(String(3), nullable=True) # e.g. 1 / 2a
     IsActive = Column(Boolean, nullable=False, server_default="1")
     CreatedAt = Column(DATETIME2, nullable=False, server_default=func.now())
     UpdatedAt = Column(DATETIME2, nullable=True, onupdate=func.now())
@@ -252,7 +257,7 @@ class GASchedule(Base):
     ZoneID = Column(Integer, ForeignKey("Zone.ZoneID"), nullable=False)
 
     zone = relationship("Zone", back_populates="ga_schedules")
-    assignments = relationship("Assignment", back_populates="schedule")
+    assignments = relationship("Assignment", back_populates="schedule", cascade="all, delete-orphan", passive_deletes=True)
 
 
 class WorkOrder(Base):
@@ -278,7 +283,7 @@ class Assignment(Base):
     __tablename__ = "Assignment"
     __table_args__ = (
         CheckConstraint(
-            "CleanRating BETWEEN 1 AND 3 OR CleanRating IS NULL",
+            "CleanRating BETWEEN 0 AND 2 OR CleanRating IS NULL",
             name="CK_CleanRating",
         ),
         Index("IX_Assignment_Space_Task", "SpaceID", "TaskID"),
@@ -293,7 +298,7 @@ class Assignment(Base):
 
     SpaceID = Column(Integer, ForeignKey("Space.SpaceID"), nullable=False)
     TaskID = Column(Integer, ForeignKey("Task.TaskID"), nullable=True)
-    ScheduleID = Column(Integer, ForeignKey("GASchedule.ScheduleID"), nullable=True)
+    ScheduleID = Column(Integer, ForeignKey("GASchedule.ScheduleID", ondelete="CASCADE"), nullable=True)
     CleanerID = Column(Integer, ForeignKey("User.UserID"), nullable=False)
     SupervisorID = Column(Integer, ForeignKey("User.UserID"), nullable=True)
     WorkOrderID = Column(Integer, ForeignKey("WorkOrder.WorkOrderID"), nullable=True, unique=True)

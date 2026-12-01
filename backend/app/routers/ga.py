@@ -21,12 +21,12 @@ router = APIRouter(
 )
 
 # --- GA Parameters ---
-POPULATION_SIZE = 40
-NUMB_OF_ELITE_SCHEDULES = 3
+POPULATION_SIZE = 50
+NUMB_OF_ELITE_SCHEDULES = 1
 TOURNAMENT_SELECTION_SIZE = 7
 CROSSOVER_RATE = 0.8
 MUTATION_RATE = 0.08
-MAX_GENERATIONS = 1000
+MAX_GENERATIONS = 500
 CONVERGENCE_THRESHOLD = 20
 
 # --- Adaptive Restart Parameters ---
@@ -53,6 +53,14 @@ class MutationType(str, Enum):
     RANDOM = "random"
     NEIGHBOR = "neighbor"
 
+
+class RunContext:
+    def __init__(self, dbMgr, seed: Optional[int] = None):
+        self.dbMgr = dbMgr
+        self.seed = seed
+        self.rng = rnd.Random(seed)
+
+
 class Violation:
     class ViolationType(Enum):
         UNASSIGNED_TASK = 1
@@ -70,8 +78,10 @@ class Violation:
 
 
 class Schedule:
-    def __init__(self, dbMgr):
-        self._dbMgr = dbMgr
+    def __init__(self, run_context: RunContext):
+        self._run_context = run_context
+        self._dbMgr = run_context.dbMgr
+        self._rng = run_context.rng
         self._assignments = []
         self._violations = []
         self._fitness = float("inf")
@@ -98,7 +108,7 @@ class Schedule:
 
     # Used to prevent altering schedule of mutated/crossover schedule
     def clone(self):
-        c = Schedule(self._dbMgr)
+        c = Schedule(self._run_context)
         for a in self._assignments:
             new_assignment = Assignment(a.get_spacejob())
             new_assignment.set_cleaner(a.get_cleaner())
@@ -129,7 +139,7 @@ class Schedule:
         self._build_blank_assignments()
         for a in self._assignments:
             pool = self._eligible_cleaners(a.get_spacejob())
-            if pool: a.set_cleaner(rnd.choice(pool))
+            if pool: a.set_cleaner(self._rng.choice(pool))
         return self
 
     def calculate_fitness(self):
@@ -225,9 +235,9 @@ class Schedule:
 
 
 class Population:
-    def __init__(self, size, dbMgr):
-        self._dbMgr = dbMgr
-        self._schedules = [Schedule(dbMgr).initialize() for _ in range(size)]
+    def __init__(self, size, run_context: RunContext):
+        self._run_context = run_context
+        self._schedules = [Schedule(run_context).initialize() for _ in range(size)]
 
     def get_schedules(self): return self._schedules
 
@@ -235,12 +245,13 @@ class Population:
 class GeneticAlgorithm:
     def __init__(
             self, 
-            dbMgr, 
+            run_context: RunContext,
             population_size=POPULATION_SIZE, 
             crossover_type: CrossoverType = CrossoverType.TWO_POINT, 
             mutation_type: MutationType = MutationType.NEIGHBOR
     ):
-        self._dbMgr = dbMgr
+        self._run_context = run_context
+        self._rng = run_context.rng
         self._population_size = population_size
         self._crossover_type = crossover_type
         self._mutation_type = mutation_type
@@ -250,7 +261,7 @@ class GeneticAlgorithm:
 
     def _crossover_population(self, pop):
         schedules = sorted(pop.get_schedules(), key=lambda s: s.get_fitness())
-        new_pop = Population(0, self._dbMgr)
+        new_pop = Population(0, self._run_context)
 
         for i in range(NUMB_OF_ELITE_SCHEDULES):
             new_pop.get_schedules().append(schedules[i].clone())
@@ -258,7 +269,7 @@ class GeneticAlgorithm:
         while len(new_pop.get_schedules()) < self._population_size:
             p1 = self._select_tournament_selection(schedules)
             p2 = self._select_tournament_selection(schedules)
-            if rnd.random() < CROSSOVER_RATE:
+            if self._rng.random() < CROSSOVER_RATE:
                 child = self._crossover_schedule(p1, p2)
             else:
                 child = p1.clone()
@@ -272,19 +283,19 @@ class GeneticAlgorithm:
         return pop
 
     def _crossover_schedule(self, s1, s2):
-        child = Schedule(s1._dbMgr)._build_blank_assignments()
+        child = Schedule(self._run_context)._build_blank_assignments()
         a1, a2 = s1._assignments, s2._assignments
         n = len(a1)
         if self._crossover_type == CrossoverType.TWO_POINT and n >= 2:
             # Two-Point crossover
-            p1, p2 = sorted(rnd.sample(range(n), 2))
+            p1, p2 = sorted(self._rng.sample(range(n), 2))
             for i, assignment in enumerate(child._assignments):
                 source = a1[i] if p1 <= i < p2 else a2[i]
                 assignment.set_cleaner(source.get_cleaner())
         else:
             # Uniform crossover
             for i, assignment in enumerate(child._assignments):
-                source = a1[i] if rnd.random() > 0.5 else a2[i]
+                source = a1[i] if self._rng.random() > 0.5 else a2[i]
                 assignment.set_cleaner(source.get_cleaner())
         return child
 
@@ -293,28 +304,27 @@ class GeneticAlgorithm:
         n = len(assignments)
 
         for i, a in enumerate(assignments):
-            if rnd.random() >= mutation_rate:
+            if self._rng.random() >= mutation_rate:
                 continue
             pool = schedule._eligible_cleaners(a.get_spacejob())
             if not pool:
                 continue
-            if self._mutation_type == MutationType.NEIGHBOR and n > 1 and rnd.random() < 0.5:
+            if self._mutation_type == MutationType.NEIGHBOR and n > 1 and self._rng.random() < 0.5:
                 neighbor_idx = i - 1 if i > 0 else i + 1
                 neighbor = assignments[neighbor_idx].get_cleaner()
                 if neighbor in pool:
                     a.set_cleaner(neighbor)
                     continue
             # Standard random mutation (also fallback if neighbor isn't eligible)
-            a.set_cleaner(rnd.choice(pool))
+            a.set_cleaner(self._rng.choice(pool))
         return schedule
 
-    @staticmethod
-    def _select_tournament_selection(schedules):
-        contenders = rnd.sample(schedules, min(len(schedules), TOURNAMENT_SELECTION_SIZE))
+    def _select_tournament_selection(self, schedules):
+        contenders = self._rng.sample(schedules, min(len(schedules), TOURNAMENT_SELECTION_SIZE))
         return min(contenders, key=lambda s: s.get_fitness())
 
     def restart(self, global_best, restart_mutation_rate):
-        new_pop = Population(0, self._dbMgr)
+        new_pop = Population(0, self._run_context)
 
         # Preserve the single global best unchanged (Elitism Count = 1)
         new_pop.get_schedules().append(global_best.clone())
@@ -328,24 +338,21 @@ class GeneticAlgorithm:
 
         # Fill the remaining 60% with fresh random schedules for diversity
         while len(new_pop.get_schedules()) < self._population_size:
-            new_pop.get_schedules().append(Schedule(self._dbMgr).initialize())
+            new_pop.get_schedules().append(Schedule(self._run_context).initialize())
 
         return new_pop
 
 def find_fittest_schedule(
-    dbMgr,
+    run_context: RunContext,
     use_restart=True,
     crossover_type: CrossoverType = CrossoverType.TWO_POINT,
     mutation_type: MutationType = MutationType.NEIGHBOR,
     max_generations=MAX_GENERATIONS,
-    population_size=POPULATION_SIZE,
-    seed: Optional[int] = None
+    population_size=POPULATION_SIZE
 ):
-    if seed is not None: rnd.seed(seed)
-
-    population = Population(population_size, dbMgr)
+    population = Population(population_size, run_context)
     ga = GeneticAlgorithm(
-        dbMgr, 
+        run_context,
         population_size=population_size, 
         crossover_type=crossover_type, 
         mutation_type=mutation_type
@@ -481,21 +488,6 @@ class DisplayMgr:
             },
             "Breakdown": breakdown,
         }
-
-        if print_summary:
-            print("\n=== Capacity Report ===")
-            for label, info in breakdown.items():
-                status_tag = "OK" if info["Feasible"] else "OVERLOADED"
-                print(
-                    f"  {label}: {info['TotalTaskDuration']}m / {info['TotalCapacity']}m "
-                    f"({info['Cleaners']} x {info['ShiftMins']}m) | Ratio: {info['UtilizationRatio']} [{status_tag}]"
-                )
-            ov = report["Overall"]
-            print(
-                f"  OVERALL: {ov['TotalTaskDuration']}m / {ov['TotalCapacity']}m "
-                f"({ov['TotalCleaners']} cleaners) | Ratio: {ov['UtilizationRatio']}\n"
-            )
-
         return report
 
 
@@ -513,6 +505,7 @@ def generate_schedule(
 ):
     triggeredAt = datetime.now()
     dbMgr = ga_service.DBMgr(db, zone_id, schedule_date)
+    run_context = RunContext(dbMgr, seed)
     capacity = DisplayMgr.capacity_report(dbMgr)
 
     if dbMgr.get_number_of_cleaners() == 0:
@@ -527,20 +520,61 @@ def generate_schedule(
         )
 
     best_schedule, best_gen, restart_count, fitness_history = find_fittest_schedule(
-        dbMgr, 
+        run_context,
         use_restart=use_restart, 
         max_generations=MAX_GENERATIONS, 
         population_size=POPULATION_SIZE,
         crossover_type=crossover_type,
-        mutation_type=mutation_type,
-        seed=seed
+        mutation_type=mutation_type
     )
     completedAt = datetime.now()
 
     schedule_id = None
     if save_to_db:
-        ''' TODO: Save to DB '''
-        pass
+        ga_schedule = models.GASchedule(
+            ScheduleDate=schedule_date,
+            TriggeredAt=triggeredAt,
+            CompletedAt=completedAt,
+            FitnessValue=round(best_schedule.get_fitness(), 6),
+            Generations=len(fitness_history) - 1,
+            TotalTasks=dbMgr.get_number_of_tasks(),
+            TotalCleaners=dbMgr.get_number_of_cleaners(),
+            ZoneID=zone_id,
+        )
+        db.add(ga_schedule)
+        db.flush()
+        schedule_id = ga_schedule.ScheduleID
+
+        db.bulk_save_objects([
+            models.FitnessHistory(
+                Generation=h["generation"],
+                BestFitness=h["best_fitness"],
+                AvgFitness=h["avg_fitness"],
+                IsRestart=h["is_restart"],
+                ScheduleID=schedule_id,
+            )
+            for h in fitness_history
+        ])
+
+        assignment_rows = []
+        for a in best_schedule.get_assignments():
+            c = a.get_cleaner()
+            if c is None:
+                continue
+            job = a.get_spacejob()
+            for st in job.get_spacetasks():
+                assignment_rows.append(
+                    models.Assignment(
+                        Status="Pending",
+                        EstimatedDuration=st.get_estimated_duration(),
+                        SpaceID=job.get_space().get_space_id(),
+                        TaskID=st.get_task().get_task_id(),
+                        ScheduleID=schedule_id,
+                        CleanerID=c.get_user_id(),
+                    )
+                )
+        db.bulk_save_objects(assignment_rows)
+        db.commit()
 
     cleaners = {}
     unassigned = []
@@ -577,6 +611,7 @@ def generate_schedule(
             "MutationType": mutation_type,
             "PopulationSize": POPULATION_SIZE,
             "MaxGenerations": MAX_GENERATIONS,
+            "Seed": seed,
         },
         "BestGeneration": best_gen,
         "TotalGenerations": len(fitness_history) - 1,

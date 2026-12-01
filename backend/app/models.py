@@ -241,7 +241,7 @@ class LeaveRequest(Base):
     user = relationship("User", back_populates="leave_requests", foreign_keys=[UserID])
     approver = relationship("User", foreign_keys=[ApprovedBy])
 
-# GA Scheduling & Assignments
+# GA Scheduling & Assignments & FitnessHistory
 
 class GASchedule(Base):
     __tablename__ = "GASchedule"
@@ -258,6 +258,20 @@ class GASchedule(Base):
 
     zone = relationship("Zone", back_populates="ga_schedules")
     assignments = relationship("Assignment", back_populates="schedule", cascade="all, delete-orphan", passive_deletes=True)
+    fitness_history = relationship("FitnessHistory", back_populates="schedule", cascade="all, delete-orphan", passive_deletes=True)
+
+
+class FitnessHistory(Base):
+    __tablename__ = "FitnessHistory"
+
+    FitnessHistoryID = Column(Integer, primary_key=True, autoincrement=True)
+    Generation = Column(Integer, nullable=False)
+    BestFitness = Column(Numeric(18, 6), nullable=False)
+    AvgFitness = Column(Numeric(18, 6), nullable=False)
+    IsRestart = Column(Boolean, nullable=False)
+    ScheduleID = Column(Integer, ForeignKey("GASchedule.ScheduleID", ondelete="CASCADE"), nullable=False)
+
+    schedule = relationship("GASchedule", back_populates="fitness_history")
 
 
 class WorkOrder(Base):

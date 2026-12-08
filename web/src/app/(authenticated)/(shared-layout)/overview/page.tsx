@@ -1,22 +1,12 @@
 "use client";
 
-import { useCurrentUser } from "@/src/services/api/auth/index"
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { Card } from "@/src/components/tailgrids/core/card";
+import { useCurrentUser } from "@/src/services/api/auth/index";
+import { useOverviewStats } from "@/src/services/api/overview";
+import OverviewKpi from "./_component/overview-kpi";
+import OverviewChart from "./_component/overview-chart";
 
 export default function OverviewPage() {
-    // const [user, setUser] = useState<any>(null);
-
-    // useEffect(() => {
-    //     async function useCurrentUser() {
-    //         const res = await fetch("/api/user/me");
-    //         const data = await res.json();
-
-    //         setUser(data);
-    //     }
-
-    //     useCurrentUser();
-    // }, []);
 
     const {
         data: user,
@@ -24,11 +14,33 @@ export default function OverviewPage() {
         error,
     } = useCurrentUser()
 
+    const zone_id = user?.zone?.ZoneID ? Number(user.zone.ZoneID) : null;
+    const {
+        data,
+        isLoading: statsLoading,
+        error: statsError,
+    } = useOverviewStats("2026-12-08", zone_id, 18);
+
     return (
-        <>
-            {isLoading && <p>Loading...</p>}
-            {error && <p>Something went wrong</p>}
-            {user && <h1>Hello {user.Fullname}</h1>}
-        </>
+        <div className="mt-6 space-y-5">
+            {/* Header Section */}
+            <div className="px-2 lg:px-6">
+                <h1 className="mb-1 text-[28px] leading-8 font-medium text-text-primary">eBERSIH Overview</h1>
+                <p className="text-sm leading-5 text-text-tertiary">
+                    Track cleaning progress, monitor task, and analyze cleaning performance.
+                </p>
+            </div>
+
+            <div className="space-y-5 px-2 lg:px-5">
+                {!statsLoading && data && (
+                        <>
+                            <OverviewKpi kpis={data.kpis} />
+                            <p>Today's Status</p>
+                            <OverviewChart dailyTrend={data.dailyTrend} completionSummary={data.status.completionSummary} />
+                        </>
+                    )
+                }
+            </div>
+        </div>
     );
 }

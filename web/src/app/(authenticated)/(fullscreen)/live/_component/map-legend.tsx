@@ -2,22 +2,26 @@
 
 import { Card, CardHeader } from "@/src/components/tailgrids/core/card";
 import { Spinner } from "@/src/components/tailgrids/core/spinner";
+import { ZoneProps } from "@/src/services/api/live/types";
 import { getZoneColor, type ZoneColor } from "@/src/utils/zoneColors";
-
-interface Zone {
-    ZoneCode: string;
-    ZoneName: string;
-}
 
 export default function MapLegend({
     zones,
     isLoading,
     zoneColorMap,
 }: {
-    zones?: Zone[];
+    zones?: ZoneProps[];
     isLoading: boolean;
     zoneColorMap: Map<string, ZoneColor>;
 }) {
+    const uniqueSections = Array.from(
+        new Map(
+            zones?.map(zone => [
+                zone.SectionCode,
+                { SectionCode: zone.SectionCode, sectionName: zone.SectionName }
+            ])
+        ).values()
+    );
     return (
         <Card className="absolute bottom-5 left-5 z-20 flex flex-col bg-background-white-primary/65 backdrop-blur-lg">
             {isLoading ? (
@@ -25,15 +29,15 @@ export default function MapLegend({
             ) : (
                 <>
                     <CardHeader className="mb-1">
-                        <h3 className="text-sm font-medium leading-tight text-text-primary">MAP LEGEND &amp; ZONES</h3>
+                        <h3 className="text-sm font-medium leading-tight text-text-primary">MAP LEGEND &amp; OPERATION SECTIONS</h3>
                         <p className="text-xs font-light text-text-tertiary">v1.0</p>
                     </CardHeader>
                     <div className="grid grid-cols-2 gap-1 py-1">
-                        {zones?.map((zone) => {
-                            const { fill, stroke } = getZoneColor(zone.ZoneCode, zoneColorMap);
+                        {uniqueSections?.map((section) => {
+                            const { fill, stroke } = getZoneColor(section.SectionCode, zoneColorMap);
                             return (
                                 <div
-                                    key={zone.ZoneCode}
+                                    key={section.SectionCode}
                                     className="flex items-center gap-2 rounded-lg border border-base-200 bg-background-white-primary p-1 px-2"
                                 >
                                     <div className="flex h-full items-center">
@@ -43,8 +47,8 @@ export default function MapLegend({
                                         />
                                     </div>
                                     <div className="flex flex-col">
-                                        <h3 className="text-xs font-medium">Zone {zone.ZoneCode}</h3>
-                                        <p className="text-xs text-text-100">{zone.ZoneName}</p>
+                                        <h3 className="text-xs font-medium">Zone {section.SectionCode}</h3>
+                                        <p className="text-xs text-text-100">{section.sectionName}</p>
                                     </div>
                                 </div>
                             );

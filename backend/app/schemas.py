@@ -47,6 +47,8 @@ class ZoneBase(BaseModel):
     ZoneCode: str
     ZoneName: str
     CampusCode: str
+    SectionCode: str
+    SectionName: str
 
 class ZoneCreate(ZoneBase):
     pass

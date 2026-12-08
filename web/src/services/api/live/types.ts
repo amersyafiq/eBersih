@@ -5,7 +5,9 @@ export interface ZoneProps {
     ZoneName: string,
     CampusCode: string,
     ZoneID: number,
-    IsActive: boolean
+    IsActive: boolean,
+    SectionCode: string,
+    SectionName: string,
 } 
 
 export interface StatusProps {

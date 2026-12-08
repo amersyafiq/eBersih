@@ -17,22 +17,22 @@ export const NO_ZONE_COLOR: ZoneColor = {
   background: colors.white,
 };
 
-export function buildZoneColorMap(zones: { zoneCode: string }[]): Map<string, ZoneColor> {
+export function buildZoneColorMap(zones: { sectionCode: string }[]): Map<string, ZoneColor> {
   const map = new Map<string, ZoneColor>();
 
   [...zones]
-    .sort((a, b) => a.zoneCode.localeCompare(b.zoneCode)) // stable order, independent of API ordering
+    .sort((a, b) => a.sectionCode.localeCompare(b.sectionCode)) // stable order, independent of API ordering
     .forEach((zone, index) => {
-      map.set(zone.zoneCode, ZONE_PALETTE[index % ZONE_PALETTE.length]); // wraps if >6 ever happens
+      map.set(zone.sectionCode, ZONE_PALETTE[index % ZONE_PALETTE.length]); // wraps if >6 ever happens
     });
 
   return map;
 }
 
 export function getZoneColor(
-  zoneCode: string | null,
+  sectionCode: string | null,
   colorMap: Map<string, ZoneColor>
 ): ZoneColor {
-  if (!zoneCode) return NO_ZONE_COLOR;
-  return colorMap.get(zoneCode) ?? NO_ZONE_COLOR;
+  if (!sectionCode) return NO_ZONE_COLOR;
+  return colorMap.get(sectionCode) ?? NO_ZONE_COLOR;
 }

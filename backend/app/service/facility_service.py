@@ -122,13 +122,13 @@ def get_facilites(db, campus_code):
             Space.SpaceID, Space.SpaceCode, Space.SpaceName, Space.SpaceType, Space.SpaceArea, Space.SpaceEPU, Space.IsActive.label("SpaceIsActive"),
         )
         .select_from(Building)
-        .outerjoin(Zone, Zone.ZoneID == Building.ZoneID)
         .outerjoin(Block, Block.BuildingID == Building.BuildingID)
+        .outerjoin(Zone, Zone.ZoneID == Block.ZoneID)
         .outerjoin(Floor, Floor.BlockID == Block.BlockID)
         .outerjoin(Space, Space.FloorID == Floor.FloorID)
         .filter(
             Building.CampusCode == campus_code,
-            Building.ZoneID != None,
+            Block.ZoneID != None,
         )
         .order_by(Block.BlockCode, Floor.FloorCode, Space.SpaceCode)
         .all()

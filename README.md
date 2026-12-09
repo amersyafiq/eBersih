@@ -8,7 +8,7 @@ eBERSIH is a multi-platform Final Year Project (FYP) built for UiTM Shah Alam (p
 
 * **Manual NP-Hard Scheduling:** UiTM outsources campus cleaning to private contractors who manually assign tasks across facility spaces. Determining optimal daily allocations within working-hour limits is an NP-hard problem that scales poorly as spaces and constraints increase.
 
-* **Inequitable Workload Distribution:** Static, fixed-territory assignments ignore differences in room area, task frequency, staff category, and actual task duration—leaving some cleaners overloaded and others underutilized.
+* **Inequitable Workload Distribution:** Static, fixed-territory assignments ignore differences in room area, task frequency, staff category, and actual task duration, leaving some cleaners overloaded and others underutilized.
 
 * **Operational & Health Impacts:** Disproportionate workloads increase physical/ergonomic injuries and mental stress, degrading cleaning quality and driving rework or extra costs.
 
@@ -65,4 +65,6 @@ eBERSIH is a multi-platform Final Year Project (FYP) built for UiTM Shah Alam (p
 | Backend API & Optimization Engine | Python, FastAPI, SQLAlchemy | RESTful APIs, JWT/API-key auth, `DBMgr` data prep, ARGA engine, and analytics aggregation | 
 | Database | Microsoft SQL Server (SSMS) | 18-table relational store for spatial hierarchy, tasks, workforce, eAduan work orders, and GA logs | 
 | Web Dashboard | Next.js | Role-scoped Operations Overview, schedule monitoring, attendance/leave, and reporting | 
-| Mobile Application | React Native (Expo) | 
+| Mobile Application | React Native (Expo) | Cleaner task execution, timestamp logging, and supervisor cleanliness inspections |
+
+

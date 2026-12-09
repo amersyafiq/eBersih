@@ -14,6 +14,8 @@ export interface StatusProps {
     CampusCode: string,
     ZoneCode: string,
     ZoneName: string,
+    SectionCode: string,
+    SectionName: string,
     BuildingCode: string,
     BuildingName: string,
     TotalAssignments: number,

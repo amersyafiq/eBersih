@@ -14,13 +14,16 @@ import { Label } from "@/src/components/tailgrids/core/label";
 import { TextField } from "@/src/components/tailgrids/core/text-field";
 import { Toggle } from "@/src/components/tailgrids/core/toggle";
 import { Form } from "react-aria-components";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/src/components/tailgrids/core/select";
+import { Select, SelectContent, SelectIndicator, SelectItem, SelectTrigger, SelectValue } from "@/src/components/tailgrids/core/select";
 import { Button } from "@/src/components/tailgrids/core/button";
 import { Spinner } from "@/src/components/tailgrids/core/spinner";
 import { DatePicker, DatePickerGroup, DatePickerPopover, DatePickerTrigger } from "@/src/components/tailgrids/core/date-picker";
 import { DateInput, DateSegment } from "@/src/components/tailgrids/core/date-field";
-import { Calendar } from "@/src/components/tailgrids/core/calendar";
+import { Calendar, CalendarCell, CalendarGrid, CalendarGridBody, CalendarGridHeader, CalendarHeader, CalendarHeading, NavButton } from "@/src/components/tailgrids/core/calendar";
 import { CalendarDate, getLocalTimeZone, today } from "@internationalized/date";
+import { FieldLabel } from "@/src/components/tailgrids/core/field";
+import { CalendarIcon } from "@/src/components/common/sidebar/icon";
+import { useReportFilters } from "@/src/services/api/report";
 
 export default function ARGASimulatorPage() {
     // --- Form State ---
@@ -40,6 +43,7 @@ export default function ARGASimulatorPage() {
     const [expandedCleanerId, setExpandedCleanerId] = useState<number | null>(null);
     const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
 
+    const { data: filters, isLoading: filtersLoading } = useReportFilters();
     const { mutate: runGA, data: result, isPending, error, reset } = useRunGA();
 
     const pools = result ? Object.keys(result.Capacity.Breakdown) : [];
@@ -110,13 +114,27 @@ export default function ARGASimulatorPage() {
                                 <Label className="text-xs font-medium text-text-primary">
                                     Zone ID
                                 </Label>
-                                <Input
-                                    type="number"
-                                    min={1}
+                                <Select
+                                    label="Zone"
                                     value={zoneID}
-                                    onChange={(e) => setZoneID(Number(e.target.value))}
-                                    className="w-full px-3.5 py-2 text-sm"
-                                />
+                                    onChange={(key) => setZoneID(key)}
+                                    placeholder="Select a Zone"
+                                    aria-label="Zone"
+                                    isRequired
+                                    isDisabled={filtersLoading}
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue />
+                                        <SelectIndicator />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {(filters?.zones ?? []).map((z) => (
+                                            <SelectItem id={String(z.zoneID)} key={z.zoneID}>
+                                                {z.zoneCode} - {z.zoneName}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             </TextField>
 
                             {/* Schedule Date */}
@@ -131,15 +149,27 @@ export default function ARGASimulatorPage() {
                                     value={scheduleDate}
                                     onChange={setScheduleDate}
                                 >
-                                    <DatePickerGroup className="text-md">
-                                        <DateInput className="py-1 text-md">
-                                            {segment => <DateSegment segment={segment} />}
+                                    <DatePickerGroup className="relative w-full">
+                                        <DateInput className="w-full pr-4 pl-11 text-sm py-1.5">
+                                            {(segment) => <DateSegment segment={segment} />}
                                         </DateInput>
-                                        <DatePickerTrigger />
+                                        <DatePickerTrigger className="absolute top-1/2 right-auto left-4 -translate-y-1/2 text-text-secondary hover:text-text-primary focus:outline-none">
+                                            <CalendarIcon />
+                                        </DatePickerTrigger>
                                     </DatePickerGroup>
 
                                     <DatePickerPopover>
-                                        <Calendar aria-label="Select date" />
+                                        <Calendar>
+                                            <CalendarHeader>
+                                                <NavButton slot="previous" />
+                                                <CalendarHeading />
+                                                <NavButton slot="next" />
+                                            </CalendarHeader>
+                                            <CalendarGrid>
+                                                <CalendarGridHeader />
+                                                <CalendarGridBody>{(date) => <CalendarCell date={date} />}</CalendarGridBody>
+                                            </CalendarGrid>
+                                        </Calendar>
                                     </DatePickerPopover>
                                 </DatePicker>
                             </TextField>

@@ -53,19 +53,19 @@ export const NAV_DATA = [
         items: [
           {
             title: "Workload Distribution",
-            url: "/reports/workload",
+            url: "/report/workload",
           },
           {
             title: "GA Performance",
-            url: "/reports/ga-performance",
+            url: "/report/ga-performance",
           },
           {
             title: "Contractor Performance",
-            url: "/reports/contractor-performance",
+            url: "/report/contractor-performance",
           },
           {
             title: "Completion History",
-            url: "/reports/history",
+            url: "/report/history",
           },
         ],
       },

@@ -18,7 +18,8 @@ export interface TooltipState {
 
 export default function BuildingTooltip({ tooltip, zoneColorMap, isLoadingBuildingStatus }: { tooltip: TooltipState; zoneColorMap: Map<string, ZoneColor>; isLoadingBuildingStatus: boolean; }) {
     if (!tooltip.visible) return null;
-    const { fill, stroke, background } = getZoneColor(tooltip.status?.ZoneCode ?? null, zoneColorMap);
+    console.log(tooltip.status?.SectionCode ?? null);
+    const { fill, stroke, background } = getZoneColor(tooltip.status?.SectionCode ?? null, zoneColorMap);
     return (
         <div
             style={{

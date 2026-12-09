@@ -22,8 +22,8 @@ function getBuildingStyle(
     feature: BuildingFeature | undefined,
     zoneColorMap: Map<string, ZoneColor>,
 ): PathOptions {
-    const zoneCode = feature?.properties?.layer ?? null;
-    const { fill, stroke } = getZoneColor(zoneCode, zoneColorMap);
+    const sectionCode = feature?.properties?.layer ?? null;
+    const { fill, stroke } = getZoneColor(sectionCode, zoneColorMap);
 
     return {
         fillColor: fill,

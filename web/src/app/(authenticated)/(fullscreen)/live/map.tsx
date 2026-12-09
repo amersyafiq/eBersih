@@ -161,7 +161,6 @@ export default function RegionLabelsMap() {
                 />
             )}
 
-            {/* Static Components remain mounted, interactive, and visible */}
             <BuildingTooltip
                 tooltip={tooltip}
                 zoneColorMap={zoneColorMap}

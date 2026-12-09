@@ -261,6 +261,8 @@ class BuildingStatus(BaseModel):
     CampusCode: str
     ZoneCode: str
     ZoneName: str
+    SectionCode: str
+    SectionName: str
     BuildingCode: str
     BuildingName: str
     TotalAssignments: int

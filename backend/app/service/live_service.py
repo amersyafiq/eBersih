@@ -30,6 +30,8 @@ def get_buildings_status(db, campus_code, schedule_date):
             Building.CampusCode,
             Zone.ZoneCode,
             Zone.ZoneName,
+            Zone.SectionCode,
+            Zone.SectionName,
             Building.BuildingCode,
             Building.BuildingName,
             func.coalesce(assignment_stats.c.TotalAssignments, 0).label("TotalAssignments"),

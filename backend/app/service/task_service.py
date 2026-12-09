@@ -172,17 +172,15 @@ def get_cleaner_schedule_tasks(db: Session, date_str: str, cleaner_id: int) -> s
         if s.SpaceID not in spaces_dict:
             floor = s.floor
             block = floor.block if floor else None
-            qr_payload = s.QRCode
-            if not qr_payload:
-                qr_payload = json.dumps({
-                    "app": "ebersih",
-                    "version": "1.0",
-                    "type": "space",
-                    "space_code": s.SpaceCode,
-                    "space_name": s.SpaceName,
-                    "floor": floor.FloorName if floor else "",
-                    "block": block.BlockName if block else "",
-                })
+            qr_payload = json.dumps({
+                "app": "ebersih",
+                "version": "1.0",
+                "type": "space",
+                "space_code": s.SpaceCode,
+                "space_name": s.SpaceName,
+                "floor": floor.FloorName if floor else "",
+                "block": block.BlockName if block else "",
+            })
 
             spaces_dict[s.SpaceID] = {
                 "SpaceID": s.SpaceID,

@@ -75,8 +75,14 @@ export const NAV_DATA = [
     label: "GENETIC ALGORITHM",
     items: [
       {
-        title: "Settings",
-        url: "/settings",
+        title: "ARGA Simulator",
+        url: "/ga/simulator",
+        icon: <HomeIcon />,
+        items: [],
+      },
+      {
+        title: "eAduan Test Bench",
+        url: "/ga/eaduan",
         icon: <HomeIcon />,
         items: [],
       },

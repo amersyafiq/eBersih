@@ -30,13 +30,17 @@ def get_buildings_status(db, campus_code, schedule_date):
             Building.CampusCode,
             Zone.ZoneCode,
             Zone.ZoneName,
+            Zone.SectionCode,
+            Zone.SectionName,
             Building.BuildingCode,
             Building.BuildingName,
             func.coalesce(assignment_stats.c.TotalAssignments, 0).label("TotalAssignments"),
             func.coalesce(assignment_stats.c.TotalCompletedAssignments, 0).label("TotalCompletedAssignments"),
             func.coalesce(assignment_stats.c.TotalCleaners, 0).label("TotalCleaners")
         ) \
-        .join(Zone, Building.ZoneID == Zone.ZoneID) \
+        .select_from(Block) \
+        .join(Zone, Block.ZoneID == Zone.ZoneID) \
+        .join(Building, Building.BuildingID == Block.BuildingID) \
         .outerjoin(assignment_stats, Building.BuildingID == assignment_stats.c.BuildingID) \
         .filter(
             Building.IsActive == True,

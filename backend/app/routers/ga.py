@@ -31,7 +31,7 @@ CONVERGENCE_THRESHOLD = 20
 
 # --- Adaptive Restart Parameters ---
 RESTART_PATIENCE = 15             # Stale generations before triggering restart
-MAX_FAILED_RESTARTS = 30          # Stop after this many consecutive failed restarts
+MAX_FAILED_RESTARTS = 10          # Stop after this many consecutive failed restarts
 RESTART_PERTURB_RATIO = 0.4       # 40% perturbed from global_best, 60% fresh random
 RESTART_MUTATION_BASE = 0.15      # Perturbation rate on 1st restart
 RESTART_MUTATION_STEP = 0.05      # Escalation per consecutive failed restart
@@ -40,10 +40,10 @@ STAGNATION_EPSILON = 1e-6         # Minimum fitness drop to count as improvement
 
 # --- Penalty Weights (Minimization: closer to 0 is better) ---
 W_HARD = 10000.0                  # Per hard violation / excess hour
-W_BALANCE = 1.0                   # Per minute of std-dev inside each (shift, category)
-W_BLOCK_TRAVEL = 10.0             # Per extra block a cleaner must visit
-W_FLOOR_TRAVEL = 5.0              # Per extra floor a cleaner must visit
 W_IDLE = 20.0                     # Per idle cleaner in an active (shift, category)
+W_BALANCE = 1.0                   # Per minute of std-dev inside each (shift, category)
+W_BLOCK_TRAVEL = 0.12             # Per extra block a cleaner must visit
+W_FLOOR_TRAVEL = 0.04             # Per extra floor a cleaner must visit
 
 class CrossoverType(str, Enum):
     UNIFORM = "uniform"

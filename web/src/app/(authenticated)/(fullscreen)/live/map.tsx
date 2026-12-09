@@ -53,10 +53,10 @@ export default function RegionLabelsMap() {
 
     // For Zones
     const { data: zones, isLoading: isLoadingZone } = useZones(campusCode);
-    const zoneColorMap = useMemo(
-        () => buildZoneColorMap((zones ?? []).map((zone) => ({ zoneCode: zone.ZoneCode }))),
-        [zones],
-    );
+    const zoneColorMap = useMemo(() => {
+        const sections = [...new Set(zones?.map((zone) => zone.SectionCode) ?? [])];
+        return buildZoneColorMap(sections.map((section) => ({ sectionCode: section })));
+    }, [zones]);
 
     // const TEST_SCHEDULE_DATE = "2026-09-19";
     // const [selectedDate, setSelectedDate] = useState<Date>(() => {
@@ -161,7 +161,6 @@ export default function RegionLabelsMap() {
                 />
             )}
 
-            {/* Static Components remain mounted, interactive, and visible */}
             <BuildingTooltip
                 tooltip={tooltip}
                 zoneColorMap={zoneColorMap}

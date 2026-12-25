@@ -14,12 +14,16 @@ export default function OverviewPage() {
         error,
     } = useCurrentUser()
 
+    const today = new Date().toLocaleDateString('en-CA', {
+        timeZone: 'Asia/Kuala_Lumpur'
+    });
+
     const zone_id = user?.zone?.ZoneID ? Number(user.zone.ZoneID) : null;
     const {
         data,
         isLoading: statsLoading,
         error: statsError,
-    } = useOverviewStats("2026-12-08", zone_id, 18);
+    } = useOverviewStats(today, zone_id, 18);
 
     return (
         <div className="mt-6 space-y-5">
@@ -33,12 +37,12 @@ export default function OverviewPage() {
 
             <div className="space-y-5 px-2 lg:px-5">
                 {!statsLoading && data && (
-                        <>
-                            <OverviewKpi kpis={data.kpis} />
-                            <p>Today's Status</p>
-                            <OverviewChart dailyTrend={data.dailyTrend} completionSummary={data.status.completionSummary} />
-                        </>
-                    )
+                    <>
+                        <OverviewKpi kpis={data.kpis} />
+                        <p>Today's Status</p>
+                        <OverviewChart dailyTrend={data.dailyTrend} completionSummary={data.status.completionSummary} />
+                    </>
+                )
                 }
             </div>
         </div>

@@ -3,11 +3,7 @@ import { View } from 'react-native';
 import { Text } from 'panelui-native';
 import { Badge } from 'panelui-native/components/badge';
 import { PingDot } from '@/src/components/ui/ping-dot';
-
-type ShiftStatus = {
-    label: string;
-    isActive: boolean;
-};
+import { formatLocalDateString, isShiftActive } from '@/src/lib/utils/shift';
 
 const MONTHS = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -30,34 +26,22 @@ function formatOrdinalDate(date: Date): string {
     return `${day}${suffix} ${month} ${year}`;
 }
 
-function getShiftStatus(date: Date): ShiftStatus {
-    const totalMinutes = date.getHours() * 60 + date.getMinutes();
+function getActiveShiftLabel(shift: string | null | undefined, date: Date): string {
+    const normalized = (shift || '1').trim().toLowerCase();
 
-    const START_OF_DAY = 7 * 60 + 30;  // 7:30 AM (450)
-    const AFTERNOON_AT = 12 * 60;      // 12:00 PM (720)
-    const EVENING_AT = 14 * 60 + 30;   // 2:30 PM (870)
-    const END_OF_DAY = 16 * 60 + 30;   // 4:30 PM (990)
-
-    // Before 7:30 AM or after 4:30 PM -> Inactive (gray dot)
-    if (totalMinutes < START_OF_DAY || totalMinutes > END_OF_DAY) {
-        return { label: 'Off shift', isActive: false };
-    }
-
-    if (totalMinutes < AFTERNOON_AT) {
-        return { label: 'Morning shift', isActive: true };
-    }
-
-    if (totalMinutes < EVENING_AT) {
-        return { label: 'Afternoon shift', isActive: true };
-    }
-
-    return { label: 'Evening shift', isActive: true };
+    if (normalized === '2a') return 'Shift 2a';
+    if (normalized === '3' || (normalized === '1' && date.getDay() === 6)) return 'Shift 3';
+    return 'Shift 1';
 }
 
-export function ShiftStatusPill() {
+interface ShiftStatusPillProps {
+    shift?: string | null;
+}
+
+export function ShiftStatusPill({ shift }: ShiftStatusPillProps) {
     const [now, setNow] = useState(() => new Date());
 
-    // Refresh every 60s so shift & dot update automatically while the app stays open
+    // Refresh every 60s so shift status & active dot update automatically
     useEffect(() => {
         const interval = setInterval(() => {
             setNow(new Date());
@@ -66,8 +50,9 @@ export function ShiftStatusPill() {
         return () => clearInterval(interval);
     }, []);
 
-    const formattedDate = formatOrdinalDate(now);
-    const { label, isActive } = getShiftStatus(now);
+    const todayStr = formatLocalDateString(now);
+    const isActive = isShiftActive(shift, todayStr, now);
+    const label = getActiveShiftLabel(shift, now)
 
     return (
         <View className="border border-border bg-background rounded-full px-4.5 py-2 flex flex-row items-center gap-2">
@@ -79,7 +64,7 @@ export function ShiftStatusPill() {
 
             <View>
                 <Text size="sm" weight="medium">
-                    {formattedDate}
+                    {formatOrdinalDate(now)}
                 </Text>
                 <Badge size="xs" variant="secondary">
                     {label}

@@ -16,8 +16,8 @@ function getTaskStatusBadge(status: string) {
             return <Badge variant="default">In Progress</Badge>;
         case 'paused':
             return <Badge variant="secondary">Paused</Badge>;
-        case 'skipped':
-            return <Badge variant="destructive">Skipped</Badge>;
+        case 'cancelled':
+            return <Badge variant="destructive">Cancelled</Badge>;
         case 'assigned':
         default:
             return <Badge variant="outline">Not Started</Badge>;
@@ -29,13 +29,13 @@ function getTaskTypeBadge(type: string) {
     switch (normalized) {
         case 'washroom':
             return (
-                <Badge size="xs" variant="secondary" className="bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300">
+                <Badge size="xs" variant="info">
                     Washroom
                 </Badge>
             );
         case 'specialized':
             return (
-                <Badge size="xs" variant="secondary" className="bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
+                <Badge size="xs" variant="warning">
                     Specialized
                 </Badge>
             );
@@ -52,7 +52,9 @@ export function TaskAccordionContent({
     isClockedIn,
     isCompleted,
     isInProgress,
-    isPaused,
+    isCancelled,
+    isPending,
+    isActive,
     setClockInModalOpen,
 }: {
     task: AssignmentTask;
@@ -61,7 +63,9 @@ export function TaskAccordionContent({
     isClockedIn: boolean;
     isCompleted: boolean;
     isInProgress: boolean;
-    isPaused: boolean;
+    isCancelled: boolean;
+    isPending: boolean;
+    isActive: boolean;
     setClockInModalOpen: (open: boolean) => void;
 }) {
     const router = useRouter();
@@ -132,7 +136,7 @@ export function TaskAccordionContent({
                             >
                                 Clock In First
                             </Button>
-                        ) : isCompleted ? (
+                        ) : (isCompleted || isCancelled) && !isActive ? (
                             <Button
                                 size="sm"
                                 variant="ghost"
@@ -145,7 +149,7 @@ export function TaskAccordionContent({
                             >
                                 Lihat Butiran
                             </Button>
-                        ) : isInProgress || isPaused ? (
+                        ) : isInProgress && isActive ? (
                             <Button
                                 size="sm"
                                 className="rounded-full"
@@ -163,7 +167,7 @@ export function TaskAccordionContent({
                                     </Text>
                                 </View>
                             </Button>
-                        ) : (
+                        ) : isPending && isActive && (
                             <Button
                                 size="sm"
                                 className="rounded-full"
@@ -174,8 +178,8 @@ export function TaskAccordionContent({
                                     })
                                 }
                             >
-                                <View className="flex-row items-center gap-1.5">
-                                    <PlayIcon size={14} />
+                                <View className="flex-row items-center gap-1.5 text-white">
+                                    <PlayIcon size={14} color="white" />
                                     <Text size="sm" className="text-white font-medium">
                                         Start Task
                                     </Text>

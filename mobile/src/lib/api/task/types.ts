@@ -50,6 +50,7 @@ export interface AssignmentUpdatePayload {
     StartTime?: string | null;
     EndTime?: string | null;
     CleanRating?: number | null;
+    EstimatedDuration?: number | null;
 }
 
 export interface ClockInResponse {

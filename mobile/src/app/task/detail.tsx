@@ -15,19 +15,20 @@ import {
     PlayIcon,
     PauseIcon,
     CheckIcon,
-    ClockIcon,
     AlertTriangleIcon,
 } from 'panelui-native';
 import {
     MapPin,
     SkipForward,
     CheckCircle2,
-    Star,
 } from 'lucide-react-native';
 import { SoftBackground } from '@/src/components/ui/soft-background';
 import { PingDot } from '@/src/components/ui/ping-dot';
 import { useTaskDetail, useUpdateTaskAssignment } from '@/src/lib/api/task';
-import { AssignmentTask, TASK_GUIDES } from '@/src/lib/api/task/types';
+import { TASK_GUIDES } from '@/src/lib/api/task/types';
+import { AssignmentStatus, normalizeStatus } from '@/src/lib/utils/status';
+import { useCurrentUser } from '@/src/lib/api/auth';
+import { isShiftActive } from '@/src/lib/utils/shift';
 
 function formatTimeString(date: Date): string {
     return date.toLocaleTimeString('en-GB', {
@@ -44,10 +45,18 @@ function formatDurationSeconds(seconds: number): string {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+const SKIP_REASONS = [
+    'Room is currently occupied / meeting in progress',
+    'Room is locked / no access',
+    'Cleaning equipment faulty / out of supplies',
+    'Postponed per supervisor instruction',
+];
+
 export default function TaskDetailScreen() {
     const { id, date } = useLocalSearchParams<{ id: string; date: string }>();
     const insets = useSafeAreaInsets();
     const router = useRouter();
+    const {data: user} = useCurrentUser();
 
     const scheduleDate = date || new Date().toISOString().split('T')[0];
     const assignId = id ? parseInt(id, 10) : 0;
@@ -56,8 +65,9 @@ export default function TaskDetailScreen() {
     const { data: serverTask, isLoading } = useTaskDetail(assignId);
     const { mutate: updateAssignment } = useUpdateTaskAssignment();
 
-    // Local operational timing state
-    const [status, setStatus] = useState<string>('Assigned');
+    // Canonical DB status + local-only pause state
+    const [status, setStatus] = useState<AssignmentStatus>('Pending');
+    const [isPaused, setIsPaused] = useState<boolean>(false);
     const [remainingSeconds, setRemainingSeconds] = useState<number>(1200);
 
     // Time tracking references for DB StartTime / EndTime calculation
@@ -68,10 +78,9 @@ export default function TaskDetailScreen() {
     // Modal dialogs
     const [completionModalOpen, setCompletionModalOpen] = useState(false);
     const [skipModalOpen, setSkipModalOpen] = useState(false);
-    const [skipReason, setSkipReason] = useState('Bilik sedang digunakan oleh staf / mesyuarat');
-    const [cleanRating, setCleanRating] = useState<number>(3);
+    const [skipReason, setSkipReason] = useState(SKIP_REASONS[0]);
 
-    // Computed recorded times
+    // Computed recorded times for completion summary
     const [recordedTimes, setRecordedTimes] = useState<{
         start: string;
         rawEnd: string;
@@ -83,8 +92,8 @@ export default function TaskDetailScreen() {
     // Sync initial state when server data arrives
     useEffect(() => {
         if (serverTask) {
-            const serverStatus = serverTask.Status || 'Assigned';
-            setStatus(serverStatus);
+            setStatus(normalizeStatus(serverTask.Status));
+            setIsPaused(false);
 
             const durationSecs = (serverTask.EstimatedDuration || 20) * 60;
             setRemainingSeconds(durationSecs);
@@ -95,31 +104,19 @@ export default function TaskDetailScreen() {
                 d.setHours(h, m, s, 0);
                 setStartTime(d);
             }
-
-            if (serverTask.CleanRating) {
-                setCleanRating(serverTask.CleanRating);
-            }
         }
     }, [serverTask]);
 
-    // Ticking countdown timer when in progress
+    // Ticking countdown timer when In Progress and not locally paused
     useEffect(() => {
-        let interval: ReturnType<typeof setInterval> | null = null;
-        const normalized = status.toLowerCase();
+        if (status !== 'In Progress' || isPaused) return;
 
-        if (normalized === 'inprogress' || normalized === 'in_progress') {
-            interval = setInterval(() => {
-                setRemainingSeconds((prev) => {
-                    if (prev <= 1) return 0;
-                    return prev - 1;
-                });
-            }, 1000);
-        }
+        const interval = setInterval(() => {
+            setRemainingSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+        }, 1000);
 
-        return () => {
-            if (interval) clearInterval(interval);
-        };
-    }, [status]);
+        return () => clearInterval(interval);
+    }, [status, isPaused]);
 
     if (isLoading) {
         return (
@@ -137,69 +134,58 @@ export default function TaskDetailScreen() {
     if (!serverTask) {
         return (
             <SoftBackground className="flex-1 items-center justify-center p-6" style={{ paddingTop: insets.top }}>
-                <Text size="lg" weight="bold">Tugasan tidak dijumpai</Text>
+                <Text size="lg" weight="bold">Task not found</Text>
                 <Button className="mt-4" onPress={() => router.back()}>
-                    Kembali
+                    Go Back
                 </Button>
             </SoftBackground>
         );
     }
 
     const guide = TASK_GUIDES[serverTask.TaskType] || TASK_GUIDES.General;
-    const normStatus = status.toLowerCase();
-    const isAssigned = normStatus === 'Assigned' || normStatus === 'belum mula';
-    const isInProgress = normStatus === 'inprogress' || normStatus === 'in_progress' || normStatus === 'sedang mula';
-    const isPaused = normStatus === 'paused' || normStatus === 'ditangguhkan';
-    const isCompleted = normStatus === 'completed' || normStatus === 'selesai';
-    const isSkipped = normStatus === 'skipped' || normStatus === 'dilangkau';
 
-    // 1. Action: Begin Task
-    const handleBeginTask = () => {
+    const isPending = status === 'Pending';
+    const isInProgress = status === 'In Progress';
+    const isCompleted = status === 'Completed';
+    const isCancelled = status === 'Cancelled';
+    // const isActive = isShiftActive(user?.Shift, scheduleDate);
+    const isActive = true;
+
+    // 1. Start Task -> DB: "In Progress" + StartTime
+    const handleStartTask = () => {
         const now = new Date();
         const startStr = formatTimeString(now);
+
         setStartTime(now);
-        setStatus('InProgress');
+        setIsPaused(false);
+        setStatus('In Progress');
 
         updateAssignment({
             assignId,
             data: {
-                Status: 'InProgress',
+                Status: 'In Progress',
                 StartTime: startStr,
             },
         });
     };
 
-    // 2. Action: Pause Task
+    // 2. Pause Task -> Local state only (DB remains "In Progress")
     const handlePauseTask = () => {
         pauseStartRef.current = new Date();
-        setStatus('Paused');
-
-        updateAssignment({
-            assignId,
-            data: {
-                Status: 'Paused',
-            },
-        });
+        setIsPaused(true);
     };
 
-    // 3. Action: Resume Task
+    // 3. Resume Task -> Local state only (DB remains "In Progress")
     const handleResumeTask = () => {
         if (pauseStartRef.current) {
             const pauseDiff = Date.now() - pauseStartRef.current.getTime();
             setTotalPauseMs((prev) => prev + pauseDiff);
             pauseStartRef.current = null;
         }
-        setStatus('InProgress');
-
-        updateAssignment({
-            assignId,
-            data: {
-                Status: 'InProgress',
-            },
-        });
+        setIsPaused(false);
     };
 
-    // 4. Action: Complete Task (Subtract pause time from EndTime)
+    // 4. Complete Task -> DB: "Completed" + StartTime + EndTime (minus local pause duration)
     const handleCompleteTask = () => {
         let finalPauseMs = totalPauseMs;
         if (isPaused && pauseStartRef.current) {
@@ -211,27 +197,29 @@ export default function TaskDetailScreen() {
         const taskStart = startTime || new Date();
         const rawEnd = new Date();
 
-        // Pause time subtraction: EndTime - totalPauseMs
-        const adjustedEnd = new Date(rawEnd.getTime() - finalPauseMs);
-
+        // Subtract pause duration so ARGA historical median reflects active cleaning time
+        const adjustedEnd = new Date(Math.max(taskStart.getTime(), rawEnd.getTime() - finalPauseMs));
+        
         const startTimeStr = formatTimeString(taskStart);
         const rawEndTimeStr = formatTimeString(rawEnd);
         const adjustedEndTimeStr = formatTimeString(adjustedEnd);
 
         const totalPauseSecs = Math.round(finalPauseMs / 1000);
-        const pauseMinutesFormatted = `${Math.floor(totalPauseSecs / 60)}m ${totalPauseSecs % 60}s`;
+        const pauseFormatted = `${Math.floor(totalPauseSecs / 60)}m ${totalPauseSecs % 60}s`;
 
         const activeSecs = Math.max(0, Math.round((adjustedEnd.getTime() - taskStart.getTime()) / 1000));
-        const activeFormatted = `${Math.floor(activeSecs / 60)} minit ${activeSecs % 60} saat`;
-
+        const activeDurationFormatted = `${Math.floor(activeSecs / 60)}m ${activeSecs % 60}s`;
+        const activeDuration = Math.round(activeSecs / 60);
+        
         setRecordedTimes({
             start: startTimeStr,
             rawEnd: rawEndTimeStr,
             adjustedEnd: adjustedEndTimeStr,
-            pauseFormatted: pauseMinutesFormatted,
-            activeDurationFormatted: activeFormatted,
+            pauseFormatted,
+            activeDurationFormatted,
         });
 
+        setIsPaused(false);
         setStatus('Completed');
 
         updateAssignment({
@@ -240,26 +228,41 @@ export default function TaskDetailScreen() {
                 Status: 'Completed',
                 StartTime: startTimeStr,
                 EndTime: adjustedEndTimeStr,
-                CleanRating: cleanRating,
+                EstimatedDuration: activeDuration,
             },
         });
 
         setCompletionModalOpen(true);
     };
 
-    // 5. Action: Skip Task
+    // 5. Skip Task -> DB: "Cancelled"
     const handleConfirmSkip = () => {
         setSkipModalOpen(false);
-        setStatus('Skipped');
+        setIsPaused(false);
+        setStatus('Cancelled');
 
         updateAssignment({
             assignId,
             data: {
-                Status: 'Skipped',
+                Status: 'Cancelled',
             },
         });
+
         router.back();
     };
+
+    const statusBadgeVariant = isCompleted
+        ? 'success'
+        : isInProgress && isPaused
+        ? 'secondary'
+        : isInProgress
+        ? 'default'
+        : isCancelled
+        ? 'destructive'
+        : 'outline';
+
+    const statusBadgeLabel =
+        isInProgress && isPaused ? 'Paused' : status;
 
     return (
         <SoftBackground className="flex-1" style={{ paddingTop: insets.top }}>
@@ -278,29 +281,8 @@ export default function TaskDetailScreen() {
                     <Badge variant="secondary" size="md">
                         {serverTask.SpaceCode}
                     </Badge>
-                    <Badge
-                        variant={
-                            isCompleted
-                                ? 'success'
-                                : isInProgress
-                                ? 'default'
-                                : isPaused
-                                ? 'secondary'
-                                : isSkipped
-                                ? 'destructive'
-                                : 'outline'
-                        }
-                        size="md"
-                    >
-                        {isCompleted
-                            ? 'Selesai'
-                            : isInProgress
-                            ? 'Sedang Berjalan'
-                            : isPaused
-                            ? 'Ditangguhkan'
-                            : isSkipped
-                            ? 'Dilangkau'
-                            : 'Belum Mula'}
+                    <Badge variant={statusBadgeVariant} size="md">
+                        {statusBadgeLabel}
                     </Badge>
                 </View>
             </View>
@@ -327,10 +309,10 @@ export default function TaskDetailScreen() {
                     </Text>
                     <View className="flex-row items-center gap-2 mt-1">
                         <Badge size="xs" variant="secondary">
-                            Kategori: {serverTask.TaskType}
+                            Category: {serverTask.TaskType}
                         </Badge>
                         <Text size="xs" muted>
-                            Anggaran Masa: {serverTask.EstimatedDuration} Minit
+                            Est. Duration: {serverTask.EstimatedDuration} mins
                         </Text>
                     </View>
                 </View>
@@ -340,61 +322,65 @@ export default function TaskDetailScreen() {
                     <View className="items-center gap-1">
                         <Text size="xs" muted className="uppercase tracking-widest font-semibold">
                             {isCompleted
-                                ? 'Tugasan Telah Disempurnakan'
-                                : isPaused
-                                ? 'Masa Dihentikan Sementara'
+                                ? 'Task Completed'
+                                : isCancelled
+                                ? 'Task Cancelled'
+                                : isInProgress && isPaused
+                                ? 'Timer Paused'
                                 : isInProgress
-                                ? 'Baki Masa Tugasan'
-                                : 'Masa Tugasan Ditetapkan'}
+                                ? 'Remaining Time'
+                                : 'Estimated Duration'}
                         </Text>
 
                         {/* Large Digital Countdown Display */}
                         <Text
                             weight="bold"
                             className={`text-5xl font-mono tabular-nums tracking-wider ${
-                                isPaused
+                                isInProgress && isPaused
                                     ? 'text-amber-500'
                                     : isInProgress
                                     ? 'text-primary'
                                     : isCompleted
                                     ? 'text-emerald-500'
+                                    : isCancelled
+                                    ? 'text-destructive'
                                     : 'text-foreground'
                             }`}
                         >
                             {isCompleted ? '00:00' : formatDurationSeconds(remainingSeconds)}
                         </Text>
 
-                        {isPaused && (
+                        {isInProgress && isPaused && (
                             <View className="flex-row items-center gap-1.5 bg-amber-500/10 px-3 py-1 rounded-full mt-1">
                                 <PauseIcon size={12} color="#f59e0b" />
                                 <Text size="xs" className="text-amber-600 dark:text-amber-400 font-medium">
-                                    PAUSED (Penolakan masa aktif)
+                                    PAUSED (Excluded from active duration)
                                 </Text>
                             </View>
                         )}
-                        {isInProgress && (
+                        {isInProgress && !isPaused && (
                             <View className="flex-row items-center gap-1.5 bg-primary/10 px-3 py-1 rounded-full mt-1">
                                 <PingDot />
                                 <Text size="xs" className="text-primary font-medium">
-                                    Masa sedang berjalan
+                                    Timer running
                                 </Text>
                             </View>
                         )}
                     </View>
 
-                    {/* Start / Pause / Complete / Skip Control Buttons */}
+                    {/* Start / Pause / Resume / Complete / Skip Control Buttons */}
                     <View className="w-full gap-2.5 pt-2">
-                        {isAssigned && (
+                        {isPending && isActive && (
                             <View className="flex-row gap-2">
                                 <Button
                                     size="lg"
                                     className="flex-1 rounded-full"
-                                    onPress={handleBeginTask}
+                                    onPress={handleStartTask}
                                 >
                                     <View className="flex-row items-center justify-center gap-2">
                                         <PlayIcon size={18} />
                                         <Text size="base" className="text-white font-semibold">
-                                            Begin Task
+                                            Start Task
                                         </Text>
                                     </View>
                                 </Button>
@@ -409,7 +395,7 @@ export default function TaskDetailScreen() {
                             </View>
                         )}
 
-                        {isInProgress && (
+                        {isInProgress && !isPaused && (
                             <View className="gap-2">
                                 <View className="flex-row gap-2">
                                     <Button
@@ -447,13 +433,13 @@ export default function TaskDetailScreen() {
                                     onPress={() => setSkipModalOpen(true)}
                                 >
                                     <Text size="xs" muted>
-                                        Langkau Tugasan Ini
+                                        Skip This Task
                                     </Text>
                                 </Button>
                             </View>
                         )}
 
-                        {isPaused && (
+                        {isInProgress && isPaused && (
                             <View className="gap-2">
                                 <View className="flex-row gap-2">
                                     <Button
@@ -464,7 +450,7 @@ export default function TaskDetailScreen() {
                                         <View className="flex-row items-center justify-center gap-2">
                                             <PlayIcon size={18} />
                                             <Text size="base" className="text-white font-semibold">
-                                                Sambung Semula
+                                                Resume
                                             </Text>
                                         </View>
                                     </Button>
@@ -472,7 +458,7 @@ export default function TaskDetailScreen() {
                                     <Button
                                         size="lg"
                                         variant="outline"
-                                        className="flex-1 rounded-full border-emerald-600 text-emerald-600"
+                                        className="flex-1 rounded-full border-emerald-600"
                                         onPress={handleCompleteTask}
                                     >
                                         <Text size="base" weight="semibold" className="text-emerald-600">
@@ -488,7 +474,7 @@ export default function TaskDetailScreen() {
                                     onPress={() => setSkipModalOpen(true)}
                                 >
                                     <Text size="xs" muted>
-                                        Langkau Tugasan Ini
+                                        Skip This Task
                                     </Text>
                                 </Button>
                             </View>
@@ -500,20 +486,20 @@ export default function TaskDetailScreen() {
                                     <View className="flex-row items-center gap-2">
                                         <CheckCircle2 size={18} color="#16a34a" />
                                         <Text size="sm" weight="semibold" className="text-emerald-700 dark:text-emerald-300">
-                                            Tugasan Telah Disimpan ke Pangkalan Data
+                                            Task Completed & Saved
                                         </Text>
                                     </View>
                                     <Text size="xs" muted>
-                                        StartTime: {serverTask.StartTime ?? '--:--'} • EndTime: {serverTask.EndTime ?? '--:--'}
+                                        Start: {recordedTimes?.start ?? serverTask.StartTime ?? '--:--'} • End: {recordedTimes?.adjustedEnd ?? serverTask.EndTime ?? '--:--'}
                                     </Text>
                                 </Card>
                             </View>
                         )}
 
-                        {isSkipped && (
+                        {isCancelled && (
                             <Card className="p-3 bg-destructive/10 border-destructive/20 gap-1">
                                 <Text size="sm" weight="semibold" className="text-destructive">
-                                    Tugasan Telah Dilangkau
+                                    Task Cancelled (Skipped)
                                 </Text>
                             </Card>
                         )}
@@ -523,14 +509,14 @@ export default function TaskDetailScreen() {
                 {/* SOP Accordion: Steps, Requirements, Expectations, Safety */}
                 <View className="gap-2 mt-2">
                     <Text size="sm" weight="semibold" muted className="uppercase tracking-wider">
-                        Panduan Operasi Standard (SOP)
+                        Standard Operating Procedure (SOP)
                     </Text>
 
                     <Accordion variant="separated" selectionMode="multiple" defaultValue={['steps', 'requirements']}>
                         {/* 1. Steps of Execution */}
                         <Accordion.Item value="steps">
                             <Accordion.Trigger>
-                                <Accordion.Title>1. Langkah Pelaksanaan ({guide.steps.length} Langkah)</Accordion.Title>
+                                <Accordion.Title>1. Execution Steps ({guide.steps.length} Steps)</Accordion.Title>
                                 <Accordion.Indicator />
                             </Accordion.Trigger>
                             <Accordion.Content>
@@ -559,7 +545,7 @@ export default function TaskDetailScreen() {
                         {/* 2. Requirements & PPE */}
                         <Accordion.Item value="requirements">
                             <Accordion.Trigger>
-                                <Accordion.Title>2. Keperluan & Peralatan (PPE)</Accordion.Title>
+                                <Accordion.Title>2. Requirements & PPE</Accordion.Title>
                                 <Accordion.Indicator />
                             </Accordion.Trigger>
                             <Accordion.Content>
@@ -579,7 +565,7 @@ export default function TaskDetailScreen() {
                         {/* 3. Quality Expectations */}
                         <Accordion.Item value="expectations">
                             <Accordion.Trigger>
-                                <Accordion.Title>3. Piawaian Kualiti & Jangkaan</Accordion.Title>
+                                <Accordion.Title>3. Quality Standards & Expectations</Accordion.Title>
                                 <Accordion.Indicator />
                             </Accordion.Trigger>
                             <Accordion.Content>
@@ -599,7 +585,7 @@ export default function TaskDetailScreen() {
                         {/* 4. Safety Notes */}
                         <Accordion.Item value="safety">
                             <Accordion.Trigger>
-                                <Accordion.Title>4. Garis Panduan Keselamatan</Accordion.Title>
+                                <Accordion.Title>4. Safety Guidelines</Accordion.Title>
                                 <Accordion.Indicator />
                             </Accordion.Trigger>
                             <Accordion.Content>
@@ -627,25 +613,25 @@ export default function TaskDetailScreen() {
                             <CheckIcon size={28} color="#16a34a" />
                         </View>
                         <Dialog.Title className="text-xl font-bold text-center">
-                            Tahniah! Tugas Selesai
+                            Task Completed!
                         </Dialog.Title>
                         <Dialog.Description className="text-center text-sm">
-                            Rekod waktu kerja telah dikira dan disimpan ke pangkalan data mengikut formula penolakan masa pause.
+                            Your work timestamps have been saved with pause time excluded. This task is now ready for supervisor inspection.
                         </Dialog.Description>
                     </View>
 
                     {recordedTimes && (
                         <Card className="p-3 bg-secondary/30 border-border gap-2">
                             <View className="flex-row justify-between items-center">
-                                <Text size="xs" muted>Waktu Mula (StartTime)</Text>
+                                <Text size="xs" muted>Start Time</Text>
                                 <Text size="sm" weight="semibold">{recordedTimes.start}</Text>
                             </View>
                             <View className="flex-row justify-between items-center">
-                                <Text size="xs" muted>Waktu Siap Sebenar</Text>
+                                <Text size="xs" muted>Actual Finish Time</Text>
                                 <Text size="sm" weight="semibold">{recordedTimes.rawEnd}</Text>
                             </View>
                             <View className="flex-row justify-between items-center">
-                                <Text size="xs" muted>Tempoh Berhenti (Pause)</Text>
+                                <Text size="xs" muted>Pause Duration</Text>
                                 <Badge size="xs" variant="secondary" className="text-amber-600">
                                     - {recordedTimes.pauseFormatted}
                                 </Badge>
@@ -654,10 +640,10 @@ export default function TaskDetailScreen() {
                             <View className="flex-row justify-between items-center">
                                 <View>
                                     <Text size="xs" weight="bold" className="text-primary">
-                                        Waktu Tamat Disimpan (EndTime)
+                                        Saved End Time
                                     </Text>
                                     <Text size="xs" muted className="text-[10px]">
-                                        (Waktu Siap - Tempoh Pause)
+                                        (Finish Time - Pause Duration)
                                     </Text>
                                 </View>
                                 <Text size="base" weight="bold" className="text-primary">
@@ -665,29 +651,11 @@ export default function TaskDetailScreen() {
                                 </Text>
                             </View>
                             <View className="flex-row justify-between items-center">
-                                <Text size="xs" muted>Tempoh Kerja Bersih</Text>
+                                <Text size="xs" muted>Net Active Duration</Text>
                                 <Text size="xs" weight="medium">{recordedTimes.activeDurationFormatted}</Text>
                             </View>
                         </Card>
                     )}
-
-                    {/* Self-Rating for clean standard (1-3 stars matching DB CleanRating) */}
-                    <View className="gap-1.5 items-center">
-                        <Text size="xs" muted>Penilaian Kebersihan Kendiri:</Text>
-                        <View className="flex-row gap-2">
-                            {[1, 2, 3].map((star) => (
-                                <Button
-                                    key={star}
-                                    variant={cleanRating >= star ? 'primary' : 'outline'}
-                                    size="sm"
-                                    className="h-9 w-9 rounded-full p-0 items-center justify-center"
-                                    onPress={() => setCleanRating(star)}
-                                >
-                                    <Star size={16} fill={cleanRating >= star ? 'currentColor' : 'none'} />
-                                </Button>
-                            ))}
-                        </View>
-                    </View>
 
                     <Dialog.Footer className="flex-col gap-2 w-full pt-1">
                         <Button
@@ -701,7 +669,7 @@ export default function TaskDetailScreen() {
                                 });
                             }}
                         >
-                            Kembali ke Senarai Tugas
+                            Back to Task List
                         </Button>
                     </Dialog.Footer>
                 </Dialog.Content>
@@ -711,19 +679,14 @@ export default function TaskDetailScreen() {
             <Dialog open={skipModalOpen} onOpenChange={setSkipModalOpen}>
                 <Dialog.Content className="gap-4">
                     <Dialog.Title className="text-lg font-bold">
-                        Langkau Tugasan Ini?
+                        Skip This Task?
                     </Dialog.Title>
                     <Dialog.Description className="text-sm">
-                        Sila pilih sebab mengapa tugasan ini tidak dapat dilaksanakan:
+                        Please select a reason why this task cannot be completed:
                     </Dialog.Description>
 
                     <View className="gap-2">
-                        {[
-                            'Bilik sedang digunakan oleh staf / mesyuarat',
-                            'Pintu bilik berkunci / Tiada akses',
-                            'Peralatan pembersihan rosak / Kehabisan bahan',
-                            'Arahan penyelia untuk penangguhan',
-                        ].map((reason) => (
+                        {SKIP_REASONS.map((reason) => (
                             <Button
                                 key={reason}
                                 variant={skipReason === reason ? 'primary' : 'outline'}
@@ -743,10 +706,10 @@ export default function TaskDetailScreen() {
 
                     <Dialog.Footer className="flex-row justify-end gap-2 pt-2">
                         <Button variant="ghost" onPress={() => setSkipModalOpen(false)}>
-                            Batal
+                            Cancel
                         </Button>
                         <Button variant="destructive" onPress={handleConfirmSkip}>
-                            Sahkan Langkau
+                            Confirm Skip
                         </Button>
                     </Dialog.Footer>
                 </Dialog.Content>

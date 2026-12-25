@@ -5,6 +5,15 @@
 @import "./css/default.css";
 @import "./css/dark.css";
 
+.tsqd-open-btn-container {
+  opacity: 0;
+  transition: opacity 0.2s ease-in-out;
+}
+
+.tsqd-open-btn-container:hover {
+  opacity: 1;
+}
+
 @theme {
   --color-primary-50: var(--primary-50);
   --color-primary-100: var(--primary-100);

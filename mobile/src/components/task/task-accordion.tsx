@@ -3,6 +3,7 @@ import { MapPin } from "lucide-react-native";
 import { Accordion, Badge, Text } from "panelui-native";
 import { View } from "react-native";
 import { TaskAccordionContent } from "./task-accordion-content";
+import { normalizeStatus } from "@/src/lib/utils/status";
 
 export function TaskAccordion({ 
     space,
@@ -11,6 +12,7 @@ export function TaskAccordion({
     scheduleDate,
     isPast,
     isClockedIn,
+    isActive,
     setClockInModalOpen,
 }: { 
     space: SpaceGroup,
@@ -19,13 +21,14 @@ export function TaskAccordion({
     scheduleDate: string,
     isPast: boolean,
     isClockedIn: boolean,
+    isActive: boolean,
     setClockInModalOpen: (open: boolean) => void,
 }) {
     return (
         <Accordion.Item key={space.SpaceCode} value={space.SpaceCode}>
             <Accordion.Trigger className="px-4 py-3.5">
                 <View className="flex-1 flex-row items-center gap-3">
-                    <View className="h-9 w-9 rounded-lg bg-secondary items-center justify-center">
+                    <View className="h-9 w-9 rounded-lg items-center justify-center">
                         <MapPin size={18} />
                     </View>
                     <View className="flex-1">
@@ -52,10 +55,11 @@ export function TaskAccordion({
 
             <Accordion.Content className="px-4 pt-1 pb-4 gap-2.5">
                 {space.tasks.map((task) => {
-                    const statusNorm = (task.Status || '').toLowerCase();
-                    const isCompleted = statusNorm === 'completed' || statusNorm === 'selesai';
-                    const isInProgress = statusNorm === 'inprogress' || statusNorm === 'in_progress';
-                    const isPaused = statusNorm === 'paused' || statusNorm === 'ditangguhkan';
+                    const status = normalizeStatus(task.Status);
+                    const isPending = status === 'Pending';
+                    const isInProgress = status === 'In Progress';
+                    const isCompleted = status === 'Completed';
+                    const isCancelled = status === 'Cancelled';
 
                     return (
                         <TaskAccordionContent
@@ -66,7 +70,9 @@ export function TaskAccordion({
                             isClockedIn={isClockedIn}
                             isCompleted={isCompleted}
                             isInProgress={isInProgress}
-                            isPaused={isPaused}
+                            isCancelled={isCancelled}
+                            isPending={isPending}
+                            isActive={isActive}
                             setClockInModalOpen={setClockInModalOpen}
                         />
                     );

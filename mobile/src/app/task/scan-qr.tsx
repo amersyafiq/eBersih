@@ -329,7 +329,7 @@ export default function ScanQrScreen() {
                     </Dialog.Description>
 
                     <Input
-                        placeholder="Contoh: R-101"
+                        placeholder="Enter Space Code"
                         value={manualCode}
                         onChangeText={setManualCode}
                         autoCapitalize="characters"

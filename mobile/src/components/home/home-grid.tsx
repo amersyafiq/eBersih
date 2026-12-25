@@ -42,7 +42,7 @@ export function HomeStats() {
                 <GridItem colSpan={1} rowSpan={2} className="bg-amber-200 flex justify-around">
                     <GridItem.Title className="leading-0 text-black">Tasks Completed</GridItem.Title>
                     <GridItem.Value className="text-black">
-                        {(stats?.tasks_completed_week ?? 0).toLocaleString()}
+                        {(stats?.taskCompleted ?? 0).toLocaleString()}
                     </GridItem.Value>
                     <GridItem.Description className="text-black">this week</GridItem.Description>
                 </GridItem>

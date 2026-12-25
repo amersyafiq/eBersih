@@ -285,7 +285,7 @@ class WorkOrder(Base):
     Requestor = Column(String(255), nullable=False)
     ProblemDesc = Column(String(500), nullable=True)
     Priority = Column(String(20), nullable=False, server_default="Normal")  # Low / Normal / High / Urgent
-    Status = Column(String(20), nullable=False, server_default="New")      # New / Assigned / InProgress / Completed / Cancelled
+    Status = Column(String(20), nullable=False, server_default="New")      # Pending / InProgress / Completed / Cancelled
     IssuedAt = Column(DATETIME2, nullable=False, server_default=func.now())  # when eAduan sent it
     SpaceID = Column(Integer, ForeignKey("Space.SpaceID"), nullable=False)
 

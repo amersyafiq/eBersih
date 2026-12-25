@@ -1,5 +1,5 @@
 export interface HomeStatsResponse {
-    tasks_completed_week: number;
+    taskCompleted: number;
 }
 
 export interface CleanerSchedulesResponse {

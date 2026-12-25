@@ -3,6 +3,8 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import Boolean, DateTime, case, cast, distinct, exists, func, literal_column, select, text
 
+from ..schemas import CleanerStats
+
 from ..models import Assignment, Attendance, GASchedule, User, Company, Zone
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
@@ -48,7 +50,7 @@ def get_cleaner(db, cleaner_id):
     if not cleaner: raise HTTPException( status_code=status.HTTP_404_NOT_FOUND, detail=f"Cleaner with id {cleaner_id} not found" )
     return cleaner
 
-def get_task_completed(db, cleaner_id):
+def get_task_completed(db, cleaner_id) -> CleanerStats:
     start_of_week = func.DATETRUNC(literal_column("WEEK"), func.GETDATE())
     end_of_week = func.DATEADD(literal_column("DAY"), 7, start_of_week)
 
@@ -61,11 +63,12 @@ def get_task_completed(db, cleaner_id):
             Assignment.CleanerID == cleaner_id,
             GASchedule.ScheduleDate >= start_of_week,
             GASchedule.ScheduleDate < end_of_week,
+            Assignment.Status == "Completed",
         )
         .scalar()
     )
 
-    return count
+    return {"taskCompleted": count}
 
 def get_cleaner_schedules(db, limit, cleaner_id):
     today_myt = datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date()

@@ -37,12 +37,12 @@ export default function TabsLayout() {
                 <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
             </NativeTabs.Trigger>
 
-            <NativeTabs.Trigger name="task">
+            <NativeTabs.Trigger name="report">
                 <NativeTabs.Trigger.Icon
-                    sf={{ default: 'square.grid.2x2', selected: 'square.grid.2x2.fill' }}
-                    md="grid_view"
+                    sf={{ default: 'chart.bar', selected: 'chart.bar.fill' }}
+                    md="bar_chart"
                 />
-                <NativeTabs.Trigger.Label>Task</NativeTabs.Trigger.Label>
+                <NativeTabs.Trigger.Label>Report</NativeTabs.Trigger.Label>
             </NativeTabs.Trigger>
 
             <NativeTabs.Trigger name="request">

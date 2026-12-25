@@ -151,6 +151,7 @@ class UserOut(BaseModel):
     PhoneNo: str
     Role: str
     Category: str | None = None
+    Shift: str | None = None
     IsActive: bool
     CreatedAt: datetime
     UpdatedAt: datetime | None = None
@@ -405,6 +406,7 @@ class AssignmentUpdate(BaseModel):
     StartTime: Optional[str] = None
     EndTime: Optional[str] = None
     CleanRating: Optional[int] = None
+    EstimatedDuration: Optional[int] = None
 
 
 class AttendanceClockIn(BaseModel):

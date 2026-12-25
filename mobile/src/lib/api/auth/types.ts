@@ -17,6 +17,7 @@ export interface CurrentUserProps {
     PhoneNo: string | null,
     Role: string,
     Category: string | null,
+    Shift: string | null,
     IsActive: boolean,
     CreatedAt: string,
     UpdatedAt: string,

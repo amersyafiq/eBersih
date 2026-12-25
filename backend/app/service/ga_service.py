@@ -193,6 +193,7 @@ class DBMgr:
 				models.Assignment.TaskID,
 				models.Assignment.StartTime,
 				models.Assignment.EndTime,
+				models.Assignment.EstimatedDuration,
 				models.GASchedule.ScheduleDate,
 			)
 			.join(models.GASchedule, models.Assignment.ScheduleID == models.GASchedule.ScheduleID)
@@ -208,11 +209,10 @@ class DBMgr:
 		)
 
 		history = {}
-		for space_id, task_id, start_time, end_time, schedule_date in rows:
-			duration = self._time_diff_minutes(start_time, end_time)
-			if duration is None:
-				continue
-			history.setdefault((space_id, task_id), []).append((schedule_date, duration))
+		for space_id, task_id, start_time, end_time, estimated_duration, schedule_date in rows:
+			if estimated_duration == 0 and start_time and end_time:
+				estimated_duration = self._time_diff_minutes(start_time, end_time)
+			history.setdefault((space_id, task_id), []).append((schedule_date, estimated_duration))
 
 		for key in history:
 			history[key].sort(key=lambda pair: pair[0], reverse=True)

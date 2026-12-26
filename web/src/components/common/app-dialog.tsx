@@ -5,7 +5,7 @@ import { Dialog, DialogBody, DialogClose, DialogDescription, DialogFooter, Dialo
 import { Backdrop, OverlayWrapper } from "@/src/components/tailgrids/core/overlay";
 import { buttonStyles } from "@/src/components/tailgrids/core/button";
 
-export default function CleanerDialog({ open, onClose, title, description, children, action }: {
+export default function AppDialog({ open, onClose, title, description, children, action }: {
     open: boolean; onClose: () => void; title: string; description: string; children?: ReactNode; action?: ReactNode;
 }) {
     return (

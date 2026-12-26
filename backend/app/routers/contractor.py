@@ -29,6 +29,16 @@ def create_contractor(payload: schemas.ContractorCreate, db: Session = Depends(d
 def get_contractors(db: Session = Depends(database.get_db), current_user: dict = ADMIN_ONLY):
     return contractor_service.get_contractors(db, current_user.CampusCode)
 
+@router.get("/company/{company_id}")
+def get_company(company_id: int, db: Session = Depends(database.get_db), current_user: models.User = ADMIN_ONLY):
+    zones = db.query(models.Zone.ZoneName).join(models.CompanyZone, models.CompanyZone.ZoneID == models.Zone.ZoneID).filter(
+        models.CompanyZone.CompanyID == company_id, models.Zone.CampusCode == current_user.CampusCode).all()
+    company = db.get(models.Company, company_id)
+    if not company or not zones:
+        raise HTTPException(status_code=404, detail="Company not found")
+    return {"companyID": company.CompanyID, "companyName": company.CompanyName, "companyRegNo": company.CompanyRegNo,
+            "companyPhone": company.CompanyPhone, "assignedZones": [z.ZoneName for z in zones]}
+
 @router.get("/{contractor_id}", response_model=schemas.UserOut, dependencies=[ADMIN_CONTRACTOR])
 def get_contractor(contractor_id: int, db: Session = Depends(database.get_db)):
     return contractor_service.get_contractor(db, contractor_id)

@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .routers import auth, dashboard, ga, user, facility, cleaner, contractor, task, live, report
+from .routers import auth, dashboard, ga, user, facility, cleaner, contractor, task, live, report, leave
 
 origins = ['*']
 
@@ -24,6 +24,7 @@ app.include_router(dashboard.router)
 app.include_router(ga.router)
 app.include_router(live.router)
 app.include_router(report.router)
+app.include_router(leave.router)
 
 @app.get("/")
 async def root():

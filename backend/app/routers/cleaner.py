@@ -23,7 +23,11 @@ def create_cleaner(user: schemas.CreateUser, db: Session = Depends(database.get_
     return user_service.create_user(db, user)
 
 @router.get("/", response_model=List[schemas.UserOut], dependencies=[ADMIN_CONTRACTOR])
-def get_cleaners(company_id: int | None = None, zone_id: int | None = None, db: Session = Depends(database.get_db)):
+def get_cleaners(company_id: int | None = None, zone_id: int | None = None, db: Session = Depends(database.get_db), current_user: models.User = ADMIN_CONTRACTOR):
+    if current_user.Role == "Contractor":
+        if current_user.CompanyID is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No company assigned")
+        company_id = current_user.CompanyID
     return cleaner_service.get_cleaners(db, company_id, zone_id)
 
 @router.get("/pekerja-am", response_model=List[schemas.UserOut], dependencies=[ADMIN_CONTRACTOR])

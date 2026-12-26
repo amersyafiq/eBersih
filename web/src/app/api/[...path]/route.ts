@@ -3,6 +3,24 @@ import { NextRequest, NextResponse } from "next/server";
 
 const API_URL = process.env.API_URL;
 
+// Refresh tokens are single-use, so parallel requests must share one refresh
+const refreshing = new Map<string, Promise<{ status: number; data?: { access_token: string; refresh_token: string } }>>();
+
+function refreshOnce(token: string) {
+    let pending = refreshing.get(token);
+    if (!pending) {
+        pending = fetch(`${API_URL}/auth/refresh-token`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ refresh_token: token }),
+        }).then(async (r) => ({ status: r.status, data: r.ok ? await r.json() : undefined }));
+        refreshing.set(token, pending);
+        const clear = () => setTimeout(() => refreshing.delete(token), 10_000);
+        pending.then(clear, clear);
+    }
+    return pending;
+}
+
 async function handler( req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) 
 {
     const { path } = await params;
@@ -38,30 +56,18 @@ async function handler( req: NextRequest, { params }: { params: Promise<{ path: 
 
     // 3. If 401 and we have a refresh token, refresh and retry
     if (res.status === 401 && refreshToken) {
-        const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ refresh_token: refreshToken }),
-        });
+        const { status, data } = await refreshOnce(refreshToken);
 
-        if (refreshRes.ok) {
-            const refreshData = await refreshRes.json();
-            cookieStore.set("access_token", refreshData.access_token, {
-                httpOnly: true,
-                secure: process.env.NODE_ENV === "production",
-                sameSite: "lax",
-                maxAge: 60 * 60,
-                path: "/",
-            });
+        if (data) {
+            const base = { httpOnly: true, secure: true, sameSite: "strict", path: "/" } as const;
+            cookieStore.set("access_token", data.access_token, { ...base, maxAge: 60 * 60 });
+            cookieStore.set("refresh_token", data.refresh_token, { ...base, maxAge: 60 * 60 * 24 * 7 });
 
-            // Update header with the new token and retry!
-            headers.set("Authorization", `Bearer ${refreshData.access_token}`);
+            headers.set("Authorization", `Bearer ${data.access_token}`);
             res = await fetch(url, { ...options, headers });
-        } else {
-            // Only delete cookies if refresh actually failed
+        } else if (status === 401) {
             cookieStore.delete("access_token");
             cookieStore.delete("refresh_token");
-            cookieStore.delete("role");
         }
     }
 

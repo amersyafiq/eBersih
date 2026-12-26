@@ -14,6 +14,7 @@ import { login } from '@/src/services/api/auth/action';
 import { useFormStatus } from 'react-dom';
 import { toast } from 'react-toastify';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { Spinner } from '@/src/components/tailgrids/core/spinner';
 
 export default function LoginForm() {
@@ -22,6 +23,7 @@ export default function LoginForm() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const router = useRouter();
+    const queryClient = useQueryClient();
     const [state, loginAction] = useActionState(login, undefined);
     const handledState = useRef<typeof state>(undefined);
 
@@ -31,11 +33,12 @@ export default function LoginForm() {
 
         if (state.status === "success") {
             toast.success(state.message);
+            queryClient.clear()
             router.refresh()
         } else {
             toast.error(state.message);
         }
-    }, [state, router]);
+    }, [state, router, queryClient]);
 
     return (
         <form action={loginAction} noValidate className="flex flex-col gap-4">

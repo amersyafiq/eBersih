@@ -4,6 +4,7 @@ import Header from "@/src/components/common/header";
 import Sidebar from "@/src/components/common/sidebar";
 import { SheetContent, SheetOverlay, SheetTitle } from "@/src/components/tailgrids/core/sheet";
 import { cn } from "@/src/utils/cn";
+import RoleGuard from "@/src/components/common/role-guard";
 import { ReactNode, useState } from "react";
 import { useCurrentUser } from "@/src/services/api/auth";
 
@@ -64,7 +65,9 @@ export default function SharedLayout({ children }: { children: ReactNode }) {
             />
 
             <main className="scrollbar-thin flex-1 min-h-0 overflow-y-auto">
-              <div className="mx-auto w-full max-w-384 pb-5">{children}</div>
+              <div className="mx-auto w-full max-w-384 pb-5">
+                <RoleGuard>{children}</RoleGuard>
+              </div>
             </main>
           </div>
         </div>

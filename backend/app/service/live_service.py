@@ -1,58 +1,110 @@
-
 from collections import defaultdict
 
 from fastapi import HTTPException
-from sqlalchemy import and_, case, func
-from ..models import Zone, Building, Block, Floor, Space, GASchedule, Assignment, Task, User, Company
+from sqlalchemy import case, func
+from ..models import Assignment, Block, Building, Company, Floor, GASchedule, Space, Task, User, Zone
 from ..schemas import BuildingDetailsResponse, CleanerNode, FacilityNode
 
-def get_buildings_status(db, campus_code, schedule_date):
-    
-    assignment_stats = (
-        db.query(
-            Block.BuildingID,
-            func.count(Assignment.AssignID).label("TotalAssignments"),
-            func.coalesce(func.sum(case((Assignment.Status == 'Completed', 1), else_=0)), 0).label("TotalCompletedAssignments"),
-            func.count(func.distinct(Assignment.CleanerID)).label("TotalCleaners")
-        ) \
-        .select_from(Assignment) \
-        .join(GASchedule, Assignment.ScheduleID == GASchedule.ScheduleID) \
-        .join(Space, Assignment.SpaceID == Space.SpaceID) \
-        .join(Floor, Space.FloorID == Floor.FloorID) \
-        .join(Block, Floor.BlockID == Block.BlockID) \
-        .filter(GASchedule.ScheduleDate == schedule_date) \
-        .group_by(Block.BuildingID) \
-        .subquery()
-    )
 
-    results = (
+def get_buildings_status(db, campus_code, schedule_date, company_id=None):
+    stats_query = (
         db.query(
-            Building.CampusCode,
+            Block.BuildingID.label("BuildingID"),
+            func.count(Assignment.AssignID).label("TotalAssignments"),
+            func.coalesce(
+                func.sum(case((Assignment.Status == "Completed", 1), else_=0)), 0
+            ).label("TotalCompletedAssignments"),
+            func.count(func.distinct(Assignment.CleanerID)).label("TotalCleaners"),
+        )
+        .select_from(Assignment)
+        .join(GASchedule, Assignment.ScheduleID == GASchedule.ScheduleID)
+        .join(Space, Assignment.SpaceID == Space.SpaceID)
+        .join(Floor, Space.FloorID == Floor.FloorID)
+        .join(Block, Floor.BlockID == Block.BlockID)
+        .join(User, Assignment.CleanerID == User.UserID)
+        .filter(GASchedule.ScheduleDate == schedule_date)
+    )
+    if company_id is not None:
+        stats_query = stats_query.filter(User.CompanyID == company_id)
+
+    stats_rows = stats_query.group_by(Block.BuildingID).all()
+    stats_by_building = {row.BuildingID: row for row in stats_rows}
+
+    assigned_zone_query = (
+        db.query(
+            Block.BuildingID.label("BuildingID"),
+            Zone.ZoneCode.label("ZoneCode"),
+            Zone.ZoneName.label("ZoneName"),
+            Zone.SectionCode.label("SectionCode"),
+            Zone.SectionName.label("SectionName"),
+            func.count(Assignment.AssignID).label("ZoneAssignments"),
+        )
+        .select_from(Assignment)
+        .join(GASchedule, Assignment.ScheduleID == GASchedule.ScheduleID)
+        .join(Space, Assignment.SpaceID == Space.SpaceID)
+        .join(Floor, Space.FloorID == Floor.FloorID)
+        .join(Block, Floor.BlockID == Block.BlockID)
+        .join(Zone, Block.ZoneID == Zone.ZoneID)
+        .join(User, Assignment.CleanerID == User.UserID)
+        .filter(GASchedule.ScheduleDate == schedule_date)
+    )
+    if company_id is not None:
+        assigned_zone_query = assigned_zone_query.filter(User.CompanyID == company_id)
+
+    assigned_zone_rows = (
+        assigned_zone_query
+        .group_by(
+            Block.BuildingID,
             Zone.ZoneCode,
             Zone.ZoneName,
             Zone.SectionCode,
             Zone.SectionName,
-            Building.BuildingCode,
-            Building.BuildingName,
-            func.coalesce(assignment_stats.c.TotalAssignments, 0).label("TotalAssignments"),
-            func.coalesce(assignment_stats.c.TotalCompletedAssignments, 0).label("TotalCompletedAssignments"),
-            func.coalesce(assignment_stats.c.TotalCleaners, 0).label("TotalCleaners")
-        ) \
-        .select_from(Block) \
-        .join(Zone, Block.ZoneID == Zone.ZoneID) \
-        .join(Building, Building.BuildingID == Block.BuildingID) \
-        .outerjoin(assignment_stats, Building.BuildingID == assignment_stats.c.BuildingID) \
-        .filter(
-            Building.IsActive == True,
-            Building.CampusCode == campus_code
-        ) \
+        )
         .all()
     )
-    
+
+    primary_zone_by_building = {}
+    for row in sorted(assigned_zone_rows, key=lambda r: (-r.ZoneAssignments, r.ZoneCode or "")):
+        if row.BuildingID not in primary_zone_by_building:
+            primary_zone_by_building[row.BuildingID] = row
+
+    # Contractor: ONLY buildings with assignments for their company
+    # Facility Admin: ALL active buildings in the campus
+    buildings_query = db.query(Building).filter(
+        Building.IsActive == True,
+        Building.CampusCode == campus_code,
+    )
+    if company_id is not None:
+        if not stats_by_building:
+            return []
+        buildings_query = buildings_query.filter(Building.BuildingID.in_(stats_by_building.keys()))
+
+    buildings = buildings_query.filter().order_by(Building.BuildingCode).all()
+
+    results = []
+    for b in buildings:
+        stat = stats_by_building.get(b.BuildingID)
+        zone = primary_zone_by_building.get(b.BuildingID)
+        if zone is None: continue
+        results.append(
+            {
+                "CampusCode": b.CampusCode,
+                "ZoneCode": zone.ZoneCode if zone else None,
+                "ZoneName": zone.ZoneName if zone else None,
+                "SectionCode": zone.SectionCode if zone else None,
+                "SectionName": zone.SectionName if zone else None,
+                "BuildingCode": b.BuildingCode,
+                "BuildingName": b.BuildingName,
+                "TotalAssignments": int(stat.TotalAssignments) if stat else 0,
+                "TotalCompletedAssignments": int(stat.TotalCompletedAssignments) if stat else 0,
+                "TotalCleaners": int(stat.TotalCleaners) if stat else 0,
+            }
+        )
+
     return results
 
-def get_building_details(db, building_code, campus_code, schedule_date):
-    
+
+def get_building_details(db, building_code, campus_code, schedule_date, company_id=None):
     building = (
         db.query(Building)
         .filter(
@@ -62,7 +114,8 @@ def get_building_details(db, building_code, campus_code, schedule_date):
         )
         .first()
     )
-    if not building: raise HTTPException(status_code=404, detail="Building not found.")
+    if not building:
+        raise HTTPException(status_code=404, detail="Building not found.")
 
     facility_rows = (
         db.query(
@@ -87,7 +140,7 @@ def get_building_details(db, building_code, campus_code, schedule_date):
         .all()
     )
 
-    assignment_rows = (
+    assignment_query = (
         db.query(
             Assignment.AssignID,
             Assignment.Status,
@@ -113,9 +166,11 @@ def get_building_details(db, building_code, campus_code, schedule_date):
             Block.BuildingID == building.BuildingID,
             GASchedule.ScheduleDate == schedule_date,
         )
-        .order_by(User.Fullname, Space.SpaceCode)
-        .all()
     )
+    if company_id is not None:
+        assignment_query = assignment_query.filter(User.CompanyID == company_id)
+
+    assignment_rows = assignment_query.order_by(User.Fullname, Space.SpaceCode).all()
 
     tasks_by_space = defaultdict(list)
     for assignment in assignment_rows:
@@ -123,13 +178,12 @@ def get_building_details(db, building_code, campus_code, schedule_date):
             FacilityNode(
                 id=assignment.AssignID,
                 name=assignment.TaskName,
-                type='task',
+                type="task",
                 status=assignment.Status,
                 cleanerName=assignment.CleanerName,
             )
         )
 
-    # Facility Data
     blocks_map = {}
     floors_map = {}
     spaces_seen = set()
@@ -139,19 +193,19 @@ def get_building_details(db, building_code, campus_code, schedule_date):
                 id=facility.BlockID,
                 code=facility.BlockCode,
                 name=facility.BlockName,
-                type='block',
+                type="block",
                 subRows=[],
             )
         block_node = blocks_map[facility.BlockID]
-        
+
         if facility.FloorID is not None:
             if facility.FloorID not in floors_map:
                 floor_node = FacilityNode(
                     id=facility.FloorID,
                     code=facility.FloorCode,
                     name=facility.FloorName,
-                    type='floor',
-                    subRows=[]
+                    type="floor",
+                    subRows=[],
                 )
                 floors_map[facility.FloorID] = floor_node
                 block_node.subRows.append(floor_node)
@@ -165,14 +219,13 @@ def get_building_details(db, building_code, campus_code, schedule_date):
                     id=facility.SpaceID,
                     code=facility.SpaceCode,
                     name=facility.SpaceName,
-                    type='space',
-                    subRows=space_task
+                    type="space",
+                    subRows=space_task,
                 )
                 floor_node.subRows.append(space_node)
 
     facility_data = list(blocks_map.values())
 
-    # Cleaner Data
     cleaners_map = {}
     for assignment in assignment_rows:
         if assignment.CleanerID not in cleaners_map:
@@ -194,7 +247,7 @@ def get_building_details(db, building_code, campus_code, schedule_date):
                 spaceName=assignment.SpaceName,
                 status=assignment.Status,
             )
-    )
+        )
 
     cleaner_data = list(cleaners_map.values())
 
@@ -205,8 +258,3 @@ def get_building_details(db, building_code, campus_code, schedule_date):
         facilityData=facility_data,
         cleanerData=cleaner_data,
     )
-            
-
-                
-
-    

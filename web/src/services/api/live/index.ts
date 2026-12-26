@@ -6,10 +6,11 @@ export function useZones(campus_code: string | null) {
     return useQuery<ZoneProps[], Error>({
         queryKey: ["zones", campus_code],
         queryFn: async (): Promise<Array<ZoneProps>> => {
-            const res = await fetch(`/api/facility/campus/${campus_code}/zone`)
-            if (!res.ok) throw new Error(`Failed to fetch zones for ${campus_code}`)
+            const res = await fetch(`/api/facility/campus/${campus_code}/zone`);
+            if (!res.ok) throw new Error(`Failed to fetch zones for ${campus_code}`);
             return await res.json();
-        }
+        },
+        enabled: !!campus_code,
     });
 }
 
@@ -30,7 +31,7 @@ export function useBuildingStatus(schedule_date: string | null) {
             const currentHour = now.getHours();
             const currentMinute = now.getMinutes();
             const timeInMinutes = (currentHour * 60) + currentMinute;
-            
+
             const startTime = (7 * 60) + 30;  // 07:30 in minutes
             const endTime = (17 * 60) + 30;   // 17:30 in minutes
 
@@ -50,10 +51,10 @@ export function useBuildingStatus(schedule_date: string | null) {
         // Re-evaluate every 1 minute in case the user leaves the tab open 
         // and the time crosses 07:30 (starts polling) or 17:30 (stops polling)
         const intervalId = setInterval(checkShouldPoll, 60000);
-        
+
         return () => clearInterval(intervalId);
     }, [schedule_date]);
-    
+
     return useQuery<StatusProps[], Error>({
         queryKey: ["status", schedule_date],
         queryFn: async ({ signal }): Promise<Array<StatusProps>> => {

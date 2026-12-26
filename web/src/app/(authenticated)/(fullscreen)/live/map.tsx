@@ -22,7 +22,7 @@ const CAMPUS_MAP_FILES: Record<string, { buildings: string; boundary: string }> 
         boundary: "",
     },
     "B01": {
-        buildings: "/map/UITM_SHAHALAM_BUILDINGS.geojson",
+        buildings: "/map/UiTM_SHAHALAM_BUILDINGS.geojson",
         boundary: "/map/UITM_SHAHALAM_BOUNDARY.geojson",
     },
 };
@@ -54,20 +54,15 @@ export default function RegionLabelsMap() {
     // For Zones
     const { data: zones, isLoading: isLoadingZone } = useZones(campusCode);
     const zoneColorMap = useMemo(() => {
-        const sections = [...new Set(zones?.map((zone) => zone.SectionCode) ?? [])];
+        const sections = [...new Set((zones ?? []).map((zone) => zone.SectionCode).filter(Boolean))];
         return buildZoneColorMap(sections.map((section) => ({ sectionCode: section })));
     }, [zones]);
 
-    // const TEST_SCHEDULE_DATE = "2026-09-19";
-    // const [selectedDate, setSelectedDate] = useState<Date>(() => {
-    //     const [year, month, day] = TEST_SCHEDULE_DATE.split("-").map(Number);
-    //     return new Date(year, month - 1, day);
-    // });
     const [selectedDate, setSelectedDate] = useState<Date>(new Date());
     const schedule_date = useMemo(() => {
         const year = selectedDate.getFullYear();
-        const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
-        const day = String(selectedDate.getDate()).padStart(2, '0');
+        const month = String(selectedDate.getMonth() + 1).padStart(2, "0");
+        const day = String(selectedDate.getDate()).padStart(2, "0");
         return `${year}-${month}-${day}`;
     }, [selectedDate]);
     const isToday = useMemo(() => {
@@ -78,14 +73,26 @@ export default function RegionLabelsMap() {
             selectedDate.getFullYear() === today.getFullYear()
         );
     }, [selectedDate]);
-    const handlePrevDay = () => { setSelectedDate(prev => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() - 1)); };
+    const handlePrevDay = () => {
+        setSelectedDate((prev) => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() - 1));
+    };
     const handleNextDay = () => {
         if (isToday) return;
-        setSelectedDate(prev => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + 1));
+        setSelectedDate((prev) => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + 1));
     };
     const debounced_schedule_date = useDebounce(schedule_date, 500);
 
     const { data: buildingStatus, isLoading: isLoadingBuildingStatus } = useBuildingStatus(debounced_schedule_date);
+
+    // Show only zones/sections that have assignments on the selected date (for both roles)
+    const legendZones = useMemo(() => {
+        const activeSections = new Set(
+            (buildingStatus ?? [])
+                .filter((b) => b.TotalAssignments > 0 && b.SectionCode)
+                .map((b) => b.SectionCode as string),
+        );
+        return (zones ?? []).filter((z) => activeSections.has(z.SectionCode));
+    }, [zones, buildingStatus]);
 
     const [selectedBuilding, setSelectedBuilding] = useState<SelectedBuilding | null>(null);
 
@@ -179,7 +186,9 @@ export default function RegionLabelsMap() {
                 handleNextDay={handleNextDay}
             />
 
-            <MapLegend zones={zones} isLoading={isLoadingZone} zoneColorMap={zoneColorMap} />
+            {(legendZones ?? []).length > 0 && 
+                <MapLegend zones={legendZones} isLoading={isLoadingZone} zoneColorMap={zoneColorMap} />
+            }
 
             {selectedBuilding && (
                 <BuildingDetails

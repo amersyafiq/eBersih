@@ -1,21 +1,20 @@
 'use client';
 
-import { buttonStyles } from '@/src/components/tailgrids/core/button';
 import { CollapsibleGroup } from '@/src/components/tailgrids/core/collapsible';
+import { CurrentUserProps } from '@/src/services/api/auth/types';
 import { cn } from '@/src/utils/cn';
-import { Logo, LogoText, LogoWithText, LogoWithTextDark } from '@/src/utils/icon';
+import { Logo, LogoText } from '@/src/utils/icon';
+import { UseQueryResult } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import type { Key } from 'react-aria-components';
-import { NAV_DATA } from './data';
+import { getNavForRole } from './data';
 import { CloseIcon, SidebarExpandedIcon, ThreeDots } from './icon';
 import NavItem from './nav-item';
-import { findActiveGroupKey } from './utils';
-import { UseQueryResult } from '@tanstack/react-query';
-import { CurrentUserProps } from '@/src/types';
 import SidebarSkeletion from './skeleton';
+import { findActiveGroupKey } from './utils';
 
 export default function Sidebar({
     isSidebarOpen,
@@ -99,7 +98,7 @@ export default function Sidebar({
                     onExpandedChange={setExpandedKeys}
                 >
                     { isLoading && <SidebarSkeletion isSidebarOpen={isSidebarOpen} /> }
-                    { !isLoading && NAV_DATA.map((section) => (
+                    { !isLoading && getNavForRole(currentUserQuery.data?.Role).map((section) => (
                         <div key={section.label}>
                             {/* Expanded: show section label | Collapsed: show divider between sections */}
                             {isSidebarOpen ? (

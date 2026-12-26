@@ -32,7 +32,7 @@ export default function MapLegend({
                         <h3 className="text-sm font-medium leading-tight text-text-primary">MAP LEGEND &amp; OPERATION SECTIONS</h3>
                         <p className="text-xs font-light text-text-tertiary">v1.0</p>
                     </CardHeader>
-                    <div className="grid grid-cols-2 gap-1 py-1">
+                    <div className="grid grid-cols-1 gap-1 py-1">
                         {uniqueSections?.map((section) => {
                             const { fill, stroke } = getZoneColor(section.SectionCode, zoneColorMap);
                             return (

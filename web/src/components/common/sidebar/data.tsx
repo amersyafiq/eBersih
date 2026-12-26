@@ -1,16 +1,13 @@
+import { canAccess } from "@/src/lib/access";
 import {
-  AlphabetIcon,
   BuildingIcon,
+  CalendarIcon,
   ContractorIcon,
   HomeIcon,
   InvoiceIcon,
-  LetterIcon,
-  PieChartIcon,
   TableIcon,
   TaskIcon,
-  UserIcon,
-  Widget4Icon,
-  WindowIcon
+  UserGroupIcon
 } from "./icon";
 
 export const NAV_DATA = [
@@ -27,6 +24,18 @@ export const NAV_DATA = [
         title: "Live Monitor",
         url: "/live",
         icon: <TableIcon />,
+        items: [],
+      },
+      {
+        title: "Calendar",
+        url: "/calendar",
+        icon: <CalendarIcon />,
+        items: [],
+      },
+      {
+        title: "Manage Cleaner",
+        url: "/cleaner",
+        icon: <UserGroupIcon />,
         items: [],
       },
       {
@@ -47,27 +56,34 @@ export const NAV_DATA = [
         icon: <TaskIcon />,
         items: [],
       },
+    ],
+  },
+  {
+    label: "REPORT",
+    items: [
       {
-        title: "Reports",
+        title: "Workload Distribution",
+        url: "/report/workload",
         icon: <InvoiceIcon />,
-        items: [
-          {
-            title: "Workload Distribution",
-            url: "/report/workload",
-          },
-          {
-            title: "GA Performance",
-            url: "/report/ga-performance",
-          },
-          {
-            title: "Contractor Performance",
-            url: "/report/contractor-performance",
-          },
-          {
-            title: "Completion History",
-            url: "/report/history",
-          },
-        ],
+        items: [],
+      },
+      {
+        title: "GA Performance",
+        url: "/report/ga-performance",
+        icon: <InvoiceIcon />,
+        items: [],
+      },
+      {
+        title: "Contractor Performance",
+        url: "/report/contractor-performance",
+        icon: <InvoiceIcon />,
+        items: [],
+      },
+      {
+        title: "Completion History",
+        url: "/report/history",
+        icon: <InvoiceIcon />,
+        items: [],
       },
     ],
   },
@@ -89,3 +105,15 @@ export const NAV_DATA = [
     ],
   },
 ];
+
+export function getNavForRole(role?: string) {
+  return NAV_DATA.map((section) => ({
+    ...section,
+    items: section.items
+      .map((item) => ({
+        ...item,
+        items: item.items.filter((child) => canAccess(role, child.url)),
+      }))
+      .filter((item) => ("url" in item && item.url ? canAccess(role, item.url) : item.items.length > 0)),
+  })).filter((section) => section.items.length > 0);
+}

@@ -3,18 +3,18 @@ import colors from "tailwindcss/colors";
 export type ZoneColor = { fill: string; stroke: string; background: string };
 
 const ZONE_PALETTE: ZoneColor[] = [
-  { fill: colors.lime[200],    stroke: colors.lime[500],    background: colors.lime[50] },
-  { fill: colors.amber[200],   stroke: colors.amber[500],   background: colors.amber[50] },
-  { fill: colors.indigo[200],  stroke: colors.indigo[500],  background: colors.indigo[50] },
+  { fill: colors.lime[200], stroke: colors.lime[500], background: colors.lime[50] },
+  { fill: colors.amber[200], stroke: colors.amber[500], background: colors.amber[50] },
+  { fill: colors.indigo[200], stroke: colors.indigo[500], background: colors.indigo[50] },
   { fill: colors.emerald[200], stroke: colors.emerald[500], background: colors.emerald[50] },
-  { fill: colors.rose[200],    stroke: colors.rose[500],    background: colors.rose[50] },
-  { fill: colors.sky[200],     stroke: colors.sky[500],     background: colors.sky[50] },
+  { fill: colors.rose[200], stroke: colors.rose[500], background: colors.rose[50] },
+  { fill: colors.sky[200], stroke: colors.sky[500], background: colors.sky[50] },
 ];
 
 export const NO_ZONE_COLOR: ZoneColor = {
   fill: colors.white,
-  stroke: colors.white,
-  background: colors.white,
+  stroke: colors.slate[300],
+  background: colors.slate[50],
 };
 
 export function buildZoneColorMap(zones: { sectionCode: string }[]): Map<string, ZoneColor> {

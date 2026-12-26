@@ -260,10 +260,10 @@ class ScheduleOut(BaseModel):
 
 class BuildingStatus(BaseModel):
     CampusCode: str
-    ZoneCode: str
-    ZoneName: str
-    SectionCode: str
-    SectionName: str
+    ZoneCode: Optional[str] = None
+    ZoneName: Optional[str] = None
+    SectionCode: Optional[str] = None
+    SectionName: Optional[str] = None
     BuildingCode: str
     BuildingName: str
     TotalAssignments: int

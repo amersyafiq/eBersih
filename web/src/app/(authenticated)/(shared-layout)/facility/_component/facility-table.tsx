@@ -9,7 +9,7 @@ import { Button } from "@/src/components/tailgrids/core/button";
 import { Card, CardHeader, CardTitle } from "@/src/components/tailgrids/core/card";
 import { InputGroup, InputGroupAddon, InputGroupInput, } from "@/src/components/tailgrids/core/input-group";
 import { TableBody, TableCell, TableHead, TableHeader, TableRoot, TableRow, } from "@/src/components/tailgrids/core/table";
-import { MenuDotsIcon } from "@/src/utils/icon";
+import SpaceQr, { QrSpace } from "./space-qr";
 import { DownloadIcon, FilterIcon } from "../icons";
 import { FacilityLevel, FacilityTableProps } from "@/src/services/api/facility/types";
 import { useFacilities } from "@/src/services/api/facility";
@@ -20,6 +20,7 @@ import { useCurrentUser } from "@/src/services/api/auth";
 
 
 export default function FacilityTable() {
+    const [qrSpace, setQrSpace] = useState<QrSpace | null>(null);
     const [expanded, setExpanded] = useState<ExpandedState>({}); // Start expanded (or {} for collapsed)
     const [globalFilter, setGlobalFilter] = useState("");
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -198,20 +199,26 @@ export default function FacilityTable() {
                 },
             },
 
-            // COLUMN 6: Action Menu
+            // COLUMN 6: QR code (spaces only)
             {
-                id: "actions",
-                header: () => <div className="flex items-center justify-center">Action</div>,
-                cell: () => (
-                    <div className="flex items-center justify-center">
-                        <Button
-                            appearance="outline"
-                            className="h-7.5 w-8 rounded-lg border-none p-1.5 text-icon-secondary shadow-xs"
-                        >
-                            <MenuDotsIcon />
-                        </Button>
-                    </div>
-                ),
+                id: "qr",
+                header: () => <div className="flex items-center justify-center">QR</div>,
+                cell: ({ row }) => {
+                    const item = row.original;
+                    if (item.level !== "space") return null;
+                    const parent = (level: FacilityLevel) => row.getParentRows().find((p) => p.original.level === level)?.original.name ?? "";
+                    return (
+                        <div className="flex items-center justify-center">
+                            <Button
+                                appearance="outline"
+                                className="h-8 px-2.5 text-xs whitespace-nowrap"
+                                onClick={() => setQrSpace({ code: item.code, name: item.name, floor: parent("floor"), block: parent("block") })}
+                            >
+                                Generate QR
+                            </Button>
+                        </div>
+                    );
+                },
             },
         ],
         []
@@ -367,6 +374,7 @@ export default function FacilityTable() {
                     </TableRoot>
                 )}
             </div>
+            <SpaceQr space={qrSpace} onClose={() => setQrSpace(null)} />
         </Card>
     );
 }

@@ -2,7 +2,8 @@
 // the theme tokens every class name below resolves through.
 import '@/global.css';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { restoreTheme, saveTheme } from '@/src/lib/theme';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -67,15 +68,14 @@ function ThemedNavigation() {
         });
     }, [qc, router]);
 
+    // Restore the saved choice once, then remember every change
+    const [themeReady, setThemeReady] = useState(false);
     useEffect(() => {
-        if (mode === 'dark') {
-            if ('setMode' in theme && typeof (theme as any).setMode === 'function') {
-                (theme as any).setMode('light');
-            } else if (typeof theme.toggleMode === 'function') {
-                theme.toggleMode();
-            }
-        }
+        void restoreTheme().finally(() => setThemeReady(true));
     }, []);
+    useEffect(() => {
+        if (themeReady) saveTheme(mode === 'dark' ? theme.family.dark : theme.family.light);
+    }, [themeReady, mode, theme.family]);
 
     const base = mode === 'dark' ? DarkTheme : DefaultTheme;
     const navigationTheme = {
@@ -90,6 +90,8 @@ function ThemedNavigation() {
             ...(primary ? { primary, notification: primary } : null),
         },
     };
+
+    if (!themeReady) return null;
 
     return (
         <ThemeProvider value={navigationTheme}>

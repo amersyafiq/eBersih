@@ -40,7 +40,7 @@ export function HomeStats() {
         <View className='px-5'>
             <GridItem.Group columns={3} gap={8} aspect={1.3}>
                 <GridItem colSpan={1} rowSpan={2} className="bg-amber-200 flex justify-around">
-                    <GridItem.Title className="leading-0 text-black">Tasks Completed</GridItem.Title>
+                    <GridItem.Title className="leading-0 text-black">{user?.Category === 'Penyelia' ? 'Task Rated' : 'Tasks Completed'}</GridItem.Title>
                     <GridItem.Value className="text-black">
                         {(stats?.taskCompleted ?? 0).toLocaleString()}
                     </GridItem.Value>

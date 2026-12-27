@@ -52,7 +52,7 @@ export default function TabsLayout() {
 
             <NativeTabs.Trigger name="profile">
                 <NativeTabs.Trigger.Icon sf={{ default: 'gearshape', selected: 'gearshape.fill' }} md="settings" />
-                <NativeTabs.Trigger.Label>Proile</NativeTabs.Trigger.Label>
+                <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
             </NativeTabs.Trigger>
         </NativeTabs>
     );

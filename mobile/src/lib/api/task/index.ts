@@ -81,6 +81,9 @@ export function useRateAssignment() {
                 body: JSON.stringify({ CleanRating: rating }),
             }),
         // also refetch after a 409, to show the rating that already exists
-        onSettled: () => queryClient.invalidateQueries({ queryKey: ['cleaner_schedule_tasks'] }),
+        onSettled: () => Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['cleaner_schedule_tasks'] }),
+            queryClient.invalidateQueries({ queryKey: ['task_completed'] }),
+        ]),
     });
 }

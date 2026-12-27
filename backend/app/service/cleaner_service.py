@@ -55,16 +55,20 @@ def get_task_completed(db, cleaner_id) -> CleanerStats:
     start_of_week = func.DATETRUNC(literal_column("WEEK"), func.GETDATE())
     end_of_week = func.DATEADD(literal_column("DAY"), 7, start_of_week)
 
+    # a Penyelia counts the tasks they rated, a cleaner the tasks they completed
+    if is_supervisor(db.get(User, cleaner_id)):
+        mine = (Assignment.SupervisorID == cleaner_id, Assignment.CleanRating.isnot(None))
+    else:
+        mine = (Assignment.CleanerID == cleaner_id, Assignment.Status == "Completed")
+
     count = (
         db.query(func.count())
-        .select_from(User)
-        .outerjoin(Assignment, Assignment.CleanerID == User.UserID)
-        .outerjoin(GASchedule, GASchedule.ScheduleID == Assignment.ScheduleID)
+        .select_from(Assignment)
+        .join(GASchedule, GASchedule.ScheduleID == Assignment.ScheduleID)
         .where(
-            Assignment.CleanerID == cleaner_id,
+            *mine,
             GASchedule.ScheduleDate >= start_of_week,
             GASchedule.ScheduleDate < end_of_week,
-            Assignment.Status == "Completed",
         )
         .scalar()
     )

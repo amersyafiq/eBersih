@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -20,115 +20,11 @@ import {
     TrendingUp,
 } from 'lucide-react-native';
 import { SoftBackground } from '@/src/components/ui/soft-background';
+import { useCurrentUser } from '@/src/lib/api/auth';
+import { useMyReport } from '@/src/lib/api/report';
+import { DailyStat } from '@/src/lib/api/report/types';
 
 type PeriodOption = 7 | 14 | 30;
-
-interface DailyStat {
-    date: string;
-    shortLabel: string;
-    completed: number;
-    total: number;
-    rate: number;
-    avgRating: number | null; // 0.00 - 2.00
-    attended: boolean;
-}
-
-interface CleanerReportMock {
-    periodLabel: string;
-    completionRate: number;
-    completionDelta: string;
-    totalTasks: number;
-    completedTasks: number;
-    skippedTasks: number;
-    avgCleanliness: number;
-    attendanceRate: number;
-    daysAttended: number;
-    scheduledDays: number;
-    avgActualMins: number;
-    avgEstimatedMins: number;
-    ratings: {
-        bersih: number;       // 2
-        kurangBersih: number; // 1
-        kotor: number;        // 0
-    };
-    daily: DailyStat[];
-}
-
-const MOCK_REPORTS: Record<PeriodOption, CleanerReportMock> = {
-    7: {
-        periodLabel: 'Last 7 Days',
-        completionRate: 94.1,
-        completionDelta: '+3.4%',
-        totalTasks: 85,
-        completedTasks: 80,
-        skippedTasks: 2,
-        avgCleanliness: 1.88,
-        attendanceRate: 100,
-        daysAttended: 6,
-        scheduledDays: 6,
-        avgActualMins: 13.8,
-        avgEstimatedMins: 15.0,
-        ratings: { bersih: 68, kurangBersih: 8, kotor: 1 },
-        daily: [
-            { date: '2026-11-24', shortLabel: 'Tue', completed: 14, total: 15, rate: 93, avgRating: 1.85, attended: true },
-            { date: '2026-11-25', shortLabel: 'Wed', completed: 15, total: 15, rate: 100, avgRating: 1.93, attended: true },
-            { date: '2026-11-26', shortLabel: 'Thu', completed: 13, total: 14, rate: 93, avgRating: 1.82, attended: true },
-            { date: '2026-11-27', shortLabel: 'Fri', completed: 14, total: 15, rate: 93, avgRating: 1.90, attended: true },
-            { date: '2026-11-28', shortLabel: 'Sat', completed: 10, total: 11, rate: 91, avgRating: 1.80, attended: true },
-            { date: '2026-11-30', shortLabel: 'Mon', completed: 14, total: 15, rate: 93, avgRating: 1.95, attended: true },
-        ],
-    },
-    14: {
-        periodLabel: 'Last 14 Days',
-        completionRate: 91.6,
-        completionDelta: '+2.1%',
-        totalTasks: 166,
-        completedTasks: 152,
-        skippedTasks: 5,
-        avgCleanliness: 1.84,
-        attendanceRate: 91.7,
-        daysAttended: 11,
-        scheduledDays: 12,
-        avgActualMins: 14.2,
-        avgEstimatedMins: 15.1,
-        ratings: { bersih: 124, kurangBersih: 19, kotor: 3 },
-        daily: [
-            { date: '2026-11-17', shortLabel: '17', completed: 12, total: 14, rate: 86, avgRating: 1.75, attended: true },
-            { date: '2026-11-18', shortLabel: '18', completed: 14, total: 15, rate: 93, avgRating: 1.85, attended: true },
-            { date: '2026-11-19', shortLabel: '19', completed: 13, total: 15, rate: 87, avgRating: 1.78, attended: true },
-            { date: '2026-11-20', shortLabel: '20', completed: 14, total: 14, rate: 100, avgRating: 1.92, attended: true },
-            { date: '2026-11-21', shortLabel: '21', completed: 9, total: 10, rate: 90, avgRating: 1.80, attended: true },
-            { date: '2026-11-23', shortLabel: '23', completed: 10, total: 13, rate: 77, avgRating: 1.70, attended: true },
-            { date: '2026-11-24', shortLabel: '24', completed: 14, total: 15, rate: 93, avgRating: 1.85, attended: true },
-            { date: '2026-11-25', shortLabel: '25', completed: 15, total: 15, rate: 100, avgRating: 1.93, attended: true },
-            { date: '2026-11-26', shortLabel: '26', completed: 13, total: 14, rate: 93, avgRating: 1.82, attended: true },
-            { date: '2026-11-27', shortLabel: '27', completed: 14, total: 15, rate: 93, avgRating: 1.90, attended: true },
-            { date: '2026-11-28', shortLabel: '28', completed: 10, total: 11, rate: 91, avgRating: 1.80, attended: true },
-            { date: '2026-11-30', shortLabel: '30', completed: 14, total: 15, rate: 93, avgRating: 1.95, attended: true },
-        ],
-    },
-    30: {
-        periodLabel: 'Last 30 Days',
-        completionRate: 90.3,
-        completionDelta: '+4.8%',
-        totalTasks: 360,
-        completedTasks: 325,
-        skippedTasks: 11,
-        avgCleanliness: 1.81,
-        attendanceRate: 92.3,
-        daysAttended: 24,
-        scheduledDays: 26,
-        avgActualMins: 14.5,
-        avgEstimatedMins: 15.2,
-        ratings: { bersih: 261, kurangBersih: 44, kotor: 7 },
-        daily: [
-            { date: '2026-11-05', shortLabel: 'W1', completed: 74, total: 84, rate: 88, avgRating: 1.76, attended: true },
-            { date: '2026-11-12', shortLabel: 'W2', completed: 79, total: 88, rate: 90, avgRating: 1.80, attended: true },
-            { date: '2026-11-19', shortLabel: 'W3', completed: 82, total: 91, rate: 90, avgRating: 1.82, attended: true },
-            { date: '2026-11-26', shortLabel: 'W4', completed: 90, total: 97, rate: 93, avgRating: 1.88, attended: true },
-        ],
-    },
-};
 
 function formatShortDate(dateStr: string): string {
     const d = new Date(`${dateStr}T00:00:00`);
@@ -137,6 +33,37 @@ function formatShortDate(dateStr: string): string {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
+    });
+}
+
+// 30 days is too many bars, so group the shifts by week
+function toBars(daily: DailyStat[], period: PeriodOption) {
+    const day = (d: string) => new Date(`${d}T00:00:00`);
+    if (period !== 30) {
+        return daily.map((d) => ({
+            ...d,
+            shortLabel: period === 7 ? day(d.date).toLocaleDateString('en-MY', { weekday: 'short' }) : String(day(d.date).getDate()),
+        }));
+    }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const weeks = new Map<number, DailyStat[]>();
+    daily.forEach((d) => {
+        const age = Math.floor((today.getTime() - day(d.date).getTime()) / (7 * 86400000));
+        weeks.set(age, [...(weeks.get(age) ?? []), d]);
+    });
+    return [...weeks.values()].map((items, i) => {
+        const completed = items.reduce((n, d) => n + d.completed, 0);
+        const total = items.reduce((n, d) => n + d.total, 0);
+        const rated = items.reduce((n, d) => n + d.ratedCount, 0);
+        return {
+            ...items[0],
+            completed,
+            total,
+            rate: total ? Math.round((completed / total) * 100) : 0,
+            avgRating: rated ? items.reduce((n, d) => n + (d.avgRating ?? 0) * d.ratedCount, 0) / rated : null,
+            shortLabel: `W${i + 1}`,
+        };
     });
 }
 
@@ -154,58 +81,44 @@ export default function CleanerReportScreen() {
     const [period, setPeriod] = useState<PeriodOption>(7);
     const [selectedBarIdx, setSelectedBarIdx] = useState<number | null>(null);
 
-    const report = MOCK_REPORTS[period];
+    const { data: report, isError, error, refetch, isRefetching } = useMyReport(period);
+    const { data: user } = useCurrentUser();
 
+    if (!report) {
+        return (
+            <SoftBackground className="flex-1 items-center justify-center gap-3 px-6" style={{ paddingTop: insets.top }}>
+                <Text muted>{isError ? error.message : 'Loading your report...'}</Text>
+                {isError && <Chip variant="outline" onPress={() => { void refetch(); }}>Try again</Chip>}
+            </SoftBackground>
+        );
+    }
+
+    const bars = toBars(report.daily, period);
     const activeBarIndex =
-        selectedBarIdx !== null && selectedBarIdx < report.daily.length
-            ? selectedBarIdx
-            : report.daily.length - 1;
+        selectedBarIdx !== null && selectedBarIdx < bars.length ? selectedBarIdx : bars.length - 1;
+    const activeBar = bars[activeBarIndex];
 
-    const activeBar = report.daily[activeBarIndex];
+    const { bersih, kurangBersih, kotor } = report.ratings;
+    const rated = bersih + kurangBersih + kotor;
+    const ratingSummary = {
+        total: rated,
+        items: [
+            { label: 'Bersih (2)', count: bersih, dotColor: 'bg-emerald-500' },
+            { label: 'Kurang Bersih (1)', count: kurangBersih, dotColor: 'bg-amber-500' },
+            { label: 'Kotor (0)', count: kotor, dotColor: 'bg-destructive' },
+        ].map((r) => ({ ...r, percent: rated ? Math.round((r.count / rated) * 100) : 0 })),
+    };
 
-    const ratingSummary = useMemo(() => {
-        const total =
-            report.ratings.bersih +
-            report.ratings.kurangBersih +
-            report.ratings.kotor;
-        const pct = (count: number) => (total > 0 ? Math.round((count / total) * 100) : 0);
-        return {
-            total,
-            items: [
-                {
-                    label: 'Bersih (2)',
-                    count: report.ratings.bersih,
-                    percent: pct(report.ratings.bersih),
-                    dotColor: 'bg-emerald-500',
-                },
-                {
-                    label: 'Kurang Bersih (1)',
-                    count: report.ratings.kurangBersih,
-                    percent: pct(report.ratings.kurangBersih),
-                    dotColor: 'bg-amber-500',
-                },
-                {
-                    label: 'Kotor (0)',
-                    count: report.ratings.kotor,
-                    percent: pct(report.ratings.kotor),
-                    dotColor: 'bg-destructive',
-                },
-            ],
-        };
-    }, [report]);
-
-    const recentShifts = useMemo(
-        () => [...report.daily].reverse().slice(0, 5),
-        [report]
-    );
-
+    const recentShifts = [...report.daily].reverse().slice(0, 5);
     const overallRatingMeta = getRatingMeta(report.avgCleanliness);
+    const delta = report.completionDelta;
 
     return (
         <SoftBackground className="flex-1" style={{ paddingTop: insets.top }}>
             <ScrollView
                 className="flex-1"
                 showsVerticalScrollIndicator={false}
+                refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} />}
                 contentContainerStyle={{
                     paddingTop: 16,
                     paddingBottom: 110,
@@ -223,11 +136,11 @@ export default function CleanerReportScreen() {
                             My Report
                         </Text>
                         <Text size="sm" muted>
-                            Amer Syafiq • Shift 1 • Zone Z1
+                            {user?.Fullname} • Shift {user?.Shift ?? '–'} • Zone {user?.zone?.ZoneCode ?? '–'}
                         </Text>
                     </View>
                     <Badge variant="secondary" size="sm" className="mt-1">
-                        Pekerja Am
+                        {user?.Category ?? 'Cleaner'}
                     </Badge>
                 </View>
 
@@ -260,13 +173,15 @@ export default function CleanerReportScreen() {
                                     Task Completion KPI
                                 </Text>
                                 <Text size="xs" muted>
-                                    {report.periodLabel}
+                                    Last {period} Days
                                 </Text>
                             </View>
                         </View>
-                        <Badge variant="success" size="sm">
-                            {report.completionDelta}
-                        </Badge>
+                        {delta !== null && (
+                            <Badge variant={delta >= 0 ? 'success' : 'destructive'} size="sm">
+                                {delta >= 0 ? '+' : ''}{delta}%
+                            </Badge>
+                        )}
                     </View>
 
                     <View className="flex-row items-baseline justify-between pt-1">
@@ -294,7 +209,7 @@ export default function CleanerReportScreen() {
                             </View>
                             <View>
                                 <Text weight="bold" className="text-2xl">
-                                    {report.avgCleanliness.toFixed(2)}
+                                    {report.avgCleanliness?.toFixed(2) ?? '–'}
                                     <Text size="xs" muted> / 2.0</Text>
                                 </Text>
                                 <Text size="xs" muted>
@@ -328,12 +243,12 @@ export default function CleanerReportScreen() {
                             <View className="flex-row items-center justify-between">
                                 <Timer size={16} color="#f59e0b" />
                                 <Text size="xs" muted>
-                                    Est. {report.avgEstimatedMins}m
+                                    Est. {report.avgEstimatedMins ?? '–'}m
                                 </Text>
                             </View>
                             <View>
                                 <Text weight="bold" className="text-2xl">
-                                    {report.avgActualMins}m
+                                    {report.avgActualMins ?? '–'}m
                                 </Text>
                                 <Text size="xs" muted>
                                     Avg Task Duration
@@ -381,7 +296,7 @@ export default function CleanerReportScreen() {
 
                     {/* Bar Plot Area */}
                     <View className="h-40 flex-row items-end justify-between gap-1.5 pt-2">
-                        {report.daily.map((item, idx) => {
+                        {bars.map((item, idx) => {
                             const isSelected = idx === activeBarIndex;
                             const barHeight = Math.max(12, Math.round((item.rate / 100) * 116));
 

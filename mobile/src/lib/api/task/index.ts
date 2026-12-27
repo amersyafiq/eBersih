@@ -47,6 +47,7 @@ export function useUpdateTaskAssignment() {
             queryClient.invalidateQueries({ queryKey: ['cleaner_schedule_tasks'] });
             queryClient.invalidateQueries({ queryKey: ['cleaner_task_detail', variables.assignId] });
             queryClient.invalidateQueries({ queryKey: ['task_completed'] });
+            queryClient.invalidateQueries({ queryKey: ['cleaner_report'] });
             queryClient.invalidateQueries({ queryKey: ['cleaner_schedules'] });
         },
     });

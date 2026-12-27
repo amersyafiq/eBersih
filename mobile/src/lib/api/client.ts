@@ -2,7 +2,7 @@
 import {
     getAccessToken,
     getRefreshToken,
-    saveAccessToken,
+    saveSession,
     clearSession,
 } from '@/src/lib/api/secure-token';
 
@@ -33,7 +33,7 @@ async function refreshAccessToken(): Promise<string | null> {
             const refreshToken = await getRefreshToken();
             if (!refreshToken) return null;
 
-            const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
+            const refreshRes = await fetch(`${API_URL}/auth/refresh-token`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ refresh_token: refreshToken }),
@@ -46,7 +46,8 @@ async function refreshAccessToken(): Promise<string | null> {
             }
 
             const refreshData = await refreshRes.json();
-            await saveAccessToken(refreshData.access_token);
+            // the old refresh token is single-use, so keep the new one
+            await saveSession(refreshData.access_token, refreshData.refresh_token);
 
             return refreshData.access_token as string;
         } catch {

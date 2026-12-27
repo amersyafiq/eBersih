@@ -14,6 +14,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from .routers import me
+app.include_router(me.router)
 app.include_router(auth.router)
 app.include_router(user.router)
 app.include_router(cleaner.router)

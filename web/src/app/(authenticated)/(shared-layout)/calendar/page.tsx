@@ -22,7 +22,7 @@ export default function CalendarPage() {
         <div className="mt-6 space-y-5">
             <PageHeader title="Calendar" href="/calendar" />
             <div className="grid items-start gap-5 px-2 lg:px-5 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-                <LeaveCalendar month={month} leaves={data} onMove={(step) => setMonth(new Date(month.getFullYear(), month.getMonth() + step, 1))} />
+                <LeaveCalendar month={month} leaves={data} onMonthChange={setMonth} />                
                 <div className="min-w-0 space-y-5">
                     <div className="grid grid-cols-2 gap-3">
                         {stats.map(([label, value]) => (

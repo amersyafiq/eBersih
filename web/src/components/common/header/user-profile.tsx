@@ -72,7 +72,7 @@ export function UserProfileButton({ currentUserQuery }: { currentUserQuery: UseQ
                 {initial}
               </AvatarFallback>
             </Avatar>
-            <div className="flex flex-col items-start">
+            <div className="hidden flex-col items-start sm:flex">
               <span className="text-sm leading-5 font-medium text-text-primary">{displayName.toUpperCase()}</span>
               <p className="text-xs text-gray-500">{displayRole}</p>
             </div>

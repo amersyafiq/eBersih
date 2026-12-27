@@ -11,6 +11,10 @@ const ROUTES: Record<string, Role[]> = {
     "/live": BOTH,
     "/cleaner": CONTRACTOR,
     "/calendar": CONTRACTOR,
+    // specific report pages must stay above "/report"
+    "/report/contractor-performance": ADMIN,
+    "/report/cleaner-performance": CONTRACTOR,
+    "/report/attendance": CONTRACTOR,
     "/report": BOTH,
 };
 

@@ -1,3 +1,4 @@
+import { WorkloadIcon, GaIcon, ContractorReportIcon, RatingIcon, AttendanceIcon, CleanerIcon } from "./report-icons";
 import { canAccess } from "@/src/lib/access";
 import {
   BuildingIcon,
@@ -10,7 +11,12 @@ import {
   UserGroupIcon
 } from "./icon";
 
-export const NAV_DATA = [
+interface NavSection {
+  label: string;
+  items: { title: string; url: string; icon: React.ReactNode; items: { title: string; url: string }[] }[];
+}
+
+export const NAV_DATA: NavSection[] = [
   {
     label: "MAIN MENU",
     items: [
@@ -61,30 +67,12 @@ export const NAV_DATA = [
   {
     label: "REPORT",
     items: [
-      {
-        title: "Workload Distribution",
-        url: "/report/workload",
-        icon: <InvoiceIcon />,
-        items: [],
-      },
-      {
-        title: "GA Performance",
-        url: "/report/ga-performance",
-        icon: <InvoiceIcon />,
-        items: [],
-      },
-      {
-        title: "Contractor Performance",
-        url: "/report/contractor-performance",
-        icon: <InvoiceIcon />,
-        items: [],
-      },
-      {
-        title: "Completion History",
-        url: "/report/history",
-        icon: <InvoiceIcon />,
-        items: [],
-      },
+      { title: "Workload Distribution", url: "/report/workload", icon: <WorkloadIcon />, items: [] },
+      { title: "GA Performance", url: "/report/ga-performance", icon: <GaIcon />, items: [] },
+      { title: "Contractor Performance", url: "/report/contractor-performance", icon: <ContractorReportIcon />, items: [] },
+      { title: "Facility Rating", url: "/report/facility-rating", icon: <RatingIcon />, items: [] },
+      { title: "Attendance List", url: "/report/attendance", icon: <AttendanceIcon />, items: [] },
+      { title: "Cleaner Performance", url: "/report/cleaner-performance", icon: <CleanerIcon />, items: [] },
     ],
   },
   {

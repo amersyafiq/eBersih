@@ -95,7 +95,7 @@ function MobileInfoDrawer({
   return (
     <div className={cn("xl:hidden", isOpen ? "block" : "hidden")}>
       <div className="px-5 py-4 shadow-xs">
-        <div className="flex items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
             <NotificationsButton />
             <ThemeToggle />

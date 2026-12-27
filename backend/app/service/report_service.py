@@ -1,9 +1,23 @@
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 import math
 from fastapi import HTTPException, status
 from sqlalchemy import func
-from ..models import Assignment, CompanyZone, FitnessHistory, Floor, GASchedule, Space, Task, User, Zone, Block
+from ..models import (
+    Assignment,
+    Attendance,
+    Block,
+    Company,
+    CompanyZone,
+    FitnessHistory,
+    Floor,
+    GASchedule,
+    LeaveRequest,
+    Space,
+    Task,
+    User,
+    Zone,
+)
 
 
 def _get_allowed_zones(db, current_user, zone_id=None):
@@ -499,3 +513,192 @@ def get_ga_performance_report(db, current_user, schedule_date, zone_id=None):
         ],
         "ZonePerformances": zone_performances,
     }
+
+
+def _report_period(start, end):
+    if end < start or (end - start).days > 92:
+        raise HTTPException(400, "Choose a date range of up to 3 months")
+    return start, min(end, date.today())
+
+
+def _report_assignments(db, current_user, dates):
+    zones = [zone.ZoneID for zone in _get_allowed_zones(db, current_user)]
+    return (
+        db.query(Assignment, GASchedule.ScheduleDate)
+        .join(GASchedule, GASchedule.ScheduleID == Assignment.ScheduleID)
+        .filter(GASchedule.ZoneID.in_(zones), GASchedule.ScheduleDate.between(*dates))
+    )
+
+
+def _report_clock_ins(db, dates):
+    return {
+        (attendance.UserID, attendance.AttendanceDate): attendance
+        for attendance in db.query(Attendance).filter(Attendance.AttendanceDate.between(*dates))
+    }
+
+
+def _report_percentage(part, whole):
+    return round(part * 100 / whole, 1) if whole else None
+
+
+def _report_stats(rows, attendance):
+    done = sum((assignment.Status or "").lower() == "completed" for assignment, _ in rows)
+    ratings = [
+        assignment.CleanRating
+        for assignment, _ in rows
+        if assignment.CleanRating is not None
+    ]
+    days = {(assignment.CleanerID, schedule_date) for assignment, schedule_date in rows}
+    present = sum(
+        1
+        for key in days
+        if key in attendance and attendance[key].ClockInTime
+    )
+    stats = {
+        "tasks": len(rows),
+        "completion": _report_percentage(done, len(rows)),
+        "rating": round(sum(ratings) / len(ratings), 2) if ratings else None,
+        "attendance": _report_percentage(present, len(days)),
+    }
+    parts = [
+        (stats["completion"], 0.5),
+        (None if stats["rating"] is None else stats["rating"] * 50, 0.3),
+        (stats["attendance"], 0.2),
+    ]
+    weight = sum(weight for value, weight in parts if value is not None)
+    stats["score"] = (
+        round(sum(value * weight for value, weight in parts if value is not None) / weight, 1)
+        if weight
+        else None
+    )
+    return stats
+
+
+def _report_verdict(score, low):
+    if score is None:
+        return "No data"
+    return "Good" if score >= 80 else "Monitor" if score >= 60 else low
+
+
+def _group_report_rows(rows, key):
+    groups = {}
+    for row in rows:
+        group_key = key(row[0])
+        if group_key is not None:
+            groups.setdefault(group_key, []).append(row)
+    return groups.values()
+
+
+def get_contractor_performance_report(db, current_user, start, end):
+    dates = _report_period(start, end)
+    attendance = _report_clock_ins(db, dates)
+    names = {company.CompanyID: company.CompanyName for company in db.query(Company)}
+    out = []
+    rows = _report_assignments(db, current_user, dates).all()
+    for grouped_rows in _group_report_rows(
+        rows,
+        lambda assignment: assignment.cleaner.CompanyID if assignment.cleaner else None,
+    ):
+        stats = _report_stats(grouped_rows, attendance)
+        company_id = grouped_rows[0][0].cleaner.CompanyID
+        out.append({
+            "name": names.get(company_id),
+            **stats,
+            "action": _report_verdict(stats["score"], "Review contract"),
+        })
+    return sorted(out, key=lambda report: report["score"] or 0)
+
+
+def get_cleaner_performance_report(db, current_user, start, end):
+    dates = _report_period(start, end)
+    attendance = _report_clock_ins(db, dates)
+    rows = (
+        _report_assignments(db, current_user, dates)
+        .filter(Assignment.cleaner.has(CompanyID=current_user.CompanyID))
+        .all()
+    )
+    out = []
+    for grouped_rows in _group_report_rows(rows, lambda assignment: assignment.CleanerID):
+        stats = _report_stats(grouped_rows, attendance)
+        out.append({
+            "name": grouped_rows[0][0].cleaner.Fullname,
+            **stats,
+            "action": _report_verdict(stats["score"], "Needs coaching"),
+        })
+    return sorted(out, key=lambda report: report["score"] or 0)
+
+
+def get_facility_rating_report(db, current_user, start, end):
+    places = {
+        space.SpaceID: (space.SpaceCode, space.SpaceName, block_name)
+        for space, block_name in db.query(Space, Block.BlockName)
+        .join(Floor, Floor.FloorID == Space.FloorID)
+        .join(Block, Block.BlockID == Floor.BlockID)
+    }
+    rows = (
+        _report_assignments(db, current_user, _report_period(start, end))
+        .filter(Assignment.CleanRating.isnot(None))
+        .all()
+    )
+    out = []
+    for grouped_rows in _group_report_rows(
+        rows,
+        lambda assignment: assignment.SpaceID if assignment.SpaceID in places else None,
+    ):
+        ratings = [assignment.CleanRating for assignment, _ in grouped_rows]
+        code, name, block_name = places[grouped_rows[0][0].SpaceID]
+        average = round(sum(ratings) / len(ratings), 2)
+        out.append({
+            "name": f"{code} · {name}",
+            "block": block_name,
+            "rated": len(ratings),
+            "rating": average,
+            "dirty": ratings.count(0),
+            "score": round(average * 50, 1),
+            "action": _report_verdict(average * 50, "Inspect now"),
+        })
+    return sorted(out, key=lambda report: report["rating"])
+
+
+def get_attendance_report(db, current_user, start, end):
+    dates = _report_period(start, end)
+    attendance = _report_clock_ins(db, dates)
+    leave = (
+        db.query(LeaveRequest)
+        .filter(
+            LeaveRequest.Status == "Approved",
+            LeaveRequest.StartDate <= dates[1],
+            LeaveRequest.EndDate >= dates[0],
+        )
+        .all()
+    )
+    rows = _report_assignments(db, current_user, dates).filter(
+        Assignment.cleaner.has(CompanyID=current_user.CompanyID)
+    )
+    days = {
+        (assignment.CleanerID, schedule_date): assignment.cleaner
+        for assignment, schedule_date in rows
+    }
+    out = []
+    for (cleaner_id, schedule_date), cleaner in days.items():
+        record = attendance.get((cleaner_id, schedule_date))
+        if record and record.ClockInTime:
+            action = "Present"
+        elif any(
+            request.UserID == cleaner_id
+            and request.StartDate <= schedule_date <= request.EndDate
+            for request in leave
+        ):
+            action = "On leave"
+        else:
+            action = "Not clocked in" if schedule_date == date.today() else "Absent"
+        format_time = lambda value: value.strftime("%H:%M") if value else None
+        out.append({
+            "date": str(schedule_date),
+            "name": cleaner.Fullname,
+            "shift": cleaner.Shift,
+            "clockIn": format_time(record.ClockInTime) if record else None,
+            "clockOut": format_time(getattr(record, "ClockOutTime", None)),
+            "action": action,
+        })
+    return sorted(out, key=lambda report: (report["date"], report["name"]), reverse=True)

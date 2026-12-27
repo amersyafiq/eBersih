@@ -72,7 +72,7 @@ async function handler( req: NextRequest, { params }: { params: Promise<{ path: 
     }
 
     const responseData = await res.text();
-    return new NextResponse(responseData, {
+    return new NextResponse(res.status === 204 ? null : responseData, {
         status: res.status,
         headers: {
             "Content-Type": res.headers.get("Content-Type") || "application/json",

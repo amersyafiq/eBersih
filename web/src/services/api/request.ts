@@ -8,5 +8,5 @@ export async function request<T>(url: string, method = "GET", body?: unknown): P
         const err = await res.json().catch(() => null);
         throw new Error(typeof err?.detail === "string" ? err.detail : "Request failed");
     }
-    return res.json();
+    return res.status === 204 ? (undefined as T) : res.json();
 }

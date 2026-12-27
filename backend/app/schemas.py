@@ -357,7 +357,12 @@ class CleanerSchedules(BaseModel):
         from_attributes = True
 
 # =====================CLEANER SCHEDULE & TASK DETAILS=========================
+class AssignmentRating(BaseModel):
+    CleanRating: int = Field(ge=0, le=2)
+
+
 class CleanerTaskItem(BaseModel):
+    CleanerName: Optional[str] = None
     AssignID: int
     TaskID: Optional[int] = None
     TaskName: str

@@ -1,3 +1,5 @@
+import { SupervisorTaskCard } from '@/src/components/task/supervisor-task-card';
+import { useCurrentUser } from '@/src/lib/api/auth';
 import { ClockIcon, PlayIcon } from "lucide-react-native";
 import { Badge, Button, Card, Separator, Text } from "panelui-native";
 import { View } from "react-native";
@@ -69,6 +71,8 @@ export function TaskAccordionContent({
     setClockInModalOpen: (open: boolean) => void;
 }) {
     const router = useRouter();
+    const { data: user } = useCurrentUser();
+    if (user?.Category === 'Penyelia') return <SupervisorTaskCard task={task} />;
     return (
         <Card
             key={task.AssignID}
@@ -96,9 +100,9 @@ export function TaskAccordionContent({
                     <Text size="xs" muted>
                         Time: {task.StartTime ?? '--:--'} - {task.EndTime ?? '--:--'}
                     </Text>
-                    {task.CleanRating && (
+                    {task.CleanRating != null && (
                         <Text size="xs" muted className="ml-auto">
-                            Rating: {task.CleanRating}/3
+                            Rating: {task.CleanRating}/2
                         </Text>
                     )}
                 </View>

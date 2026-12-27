@@ -1,7 +1,7 @@
 import { Badge, Card, CheckCircleIcon, Progress, Text } from "panelui-native";
 import { Text as RNText, View } from "react-native";
 
-export function TaskProgress({ totalTasks, completedTasks }: { totalTasks: number; completedTasks: number }) {
+export function TaskProgress({ totalTasks, completedTasks, label = 'completed' }: { totalTasks: number; completedTasks: number; label?: string }) {
     return (
         <Card className="p-5 gap-3 bg-primary/25 border-0 shadow-none">
             <View className="flex-row items-center justify-between">
@@ -10,7 +10,7 @@ export function TaskProgress({ totalTasks, completedTasks }: { totalTasks: numbe
                         Task Progression
                     </Text>
                     <Text className="text-lg leading-0 font-bold">
-                        {completedTasks} <Text className="font-medium"> / {totalTasks} completed </Text>
+                        {completedTasks} <Text className="font-medium"> / {totalTasks} {label} </Text>
                     </Text>
                 </View>
                 <View className="bg-secondary p-3 rounded-full">

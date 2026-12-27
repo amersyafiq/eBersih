@@ -1,3 +1,4 @@
+from .task_service import is_supervisor, supervised_filters
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -73,6 +74,9 @@ def get_task_completed(db, cleaner_id) -> CleanerStats:
 def get_cleaner_schedules(db, limit, cleaner_id):
     today_myt = datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date()
 
+    user = db.get(User, cleaner_id)
+    scope = supervised_filters(user) if is_supervisor(user) else (Assignment.CleanerID == cleaner_id,)
+
     attendance_exists = exists(
         select(1).where(
             Attendance.UserID == cleaner_id,
@@ -92,7 +96,7 @@ def get_cleaner_schedules(db, limit, cleaner_id):
         )
         .join(Assignment, GASchedule.ScheduleID == Assignment.ScheduleID)
         .outerjoin(Zone, GASchedule.ZoneID == Zone.ZoneID)
-        .where(Assignment.CleanerID == cleaner_id)
+        .where(*scope)
         .group_by(GASchedule.ScheduleDate, Zone.ZoneCode)
         .order_by(GASchedule.ScheduleDate.desc(), Zone.ZoneCode.asc())
         .limit(limit)

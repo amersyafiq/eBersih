@@ -17,6 +17,7 @@ export interface AssignmentTask {
     RawEndTime?: string | null; // e.g. "09:35:00" (Physical completion time before pause deduction)
     TotalPauseSeconds?: number;
     CleanRating?: number | null;
+    CleanerName?: string | null;
     Notes?: string;
 }
 

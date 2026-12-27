@@ -19,7 +19,7 @@ def get_cleaner_schedule_tasks(
     db: Session = Depends(database.get_db),
     current_user: models.User = AUTHENTICATED,
 ):
-    return task_service.get_cleaner_schedule_tasks(db, date_str, current_user.UserID)
+    return task_service.get_cleaner_schedule_tasks(db, date_str, current_user.UserID, current_user)
 
 
 @router.get("/assignment/{assign_id}", response_model=schemas.CleanerTaskItem)
@@ -39,6 +39,16 @@ def update_cleaner_assignment(
     current_user: models.User = AUTHENTICATED,
 ):
     return task_service.update_cleaner_assignment(db, assign_id, current_user.UserID, data)
+
+
+@router.post("/assignment/{assign_id}/rating", response_model=schemas.CleanerTaskItem)
+def rate_cleaner_assignment(
+    assign_id: int,
+    data: schemas.AssignmentRating,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = AUTHENTICATED,
+):
+    return task_service.rate_assignment(db, assign_id, current_user, data.CleanRating)
 
 
 @router.post("/clock-in")

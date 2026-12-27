@@ -81,6 +81,41 @@ def remove_task_from_group(db: Session, task_group_id: int, task_id: int):
     db.commit()
 
 
+def is_supervisor(user) -> bool:
+    return user is not None and user.Role == "Cleaner" and user.Category == "Penyelia"
+
+
+def supervised_filters(user):
+    """Assignments a Penyelia may see: their own zone, done by cleaners of their own company."""
+    return (
+        GASchedule.ZoneID == user.ZoneID,
+        Assignment.cleaner.has(CompanyID=user.CompanyID),
+    )
+
+
+def rate_assignment(db: Session, assign_id: int, user, rating: int) -> schemas.CleanerTaskItem:
+    if not is_supervisor(user):
+        raise HTTPException(status_code=403, detail="Only a Penyelia can rate tasks")
+    assignment = (
+        db.query(Assignment)
+        .join(GASchedule, Assignment.ScheduleID == GASchedule.ScheduleID)
+        .filter(Assignment.AssignID == assign_id, *supervised_filters(user))
+        .first()
+    )
+    if not assignment:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    if (assignment.Status or "").lower() != "completed":
+        raise HTTPException(status_code=409, detail="Only completed tasks can be rated")
+    # one conditional UPDATE, so two submissions can't both succeed
+    updated = db.query(Assignment).filter(Assignment.AssignID == assign_id, Assignment.CleanRating.is_(None)).update(
+        {Assignment.CleanRating: rating, Assignment.SupervisorID: user.UserID}, synchronize_session=False)
+    if not updated:
+        raise HTTPException(status_code=409, detail="This task has already been rated")
+    db.commit()
+    db.refresh(assignment)
+    return format_assignment(assignment)
+
+
 def format_assignment(assignment: Assignment) -> schemas.CleanerTaskItem:
     task = assignment.task
     space = assignment.space
@@ -111,10 +146,11 @@ def format_assignment(assignment: Assignment) -> schemas.CleanerTaskItem:
         StartTime=start_time_str,
         EndTime=end_time_str,
         CleanRating=assignment.CleanRating,
+        CleanerName=assignment.cleaner.Fullname if assignment.cleaner else None,
     )
 
 
-def get_cleaner_schedule_tasks(db: Session, date_str: str, cleaner_id: int) -> schemas.CleanerScheduleDetailResponse:
+def get_cleaner_schedule_tasks(db: Session, date_str: str, cleaner_id: int, user=None) -> schemas.CleanerScheduleDetailResponse:
     today_myt = datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date()
     try:
         if "T" in date_str:
@@ -138,7 +174,8 @@ def get_cleaner_schedule_tasks(db: Session, date_str: str, cleaner_id: int) -> s
         db.query(Assignment)
         .join(GASchedule, Assignment.ScheduleID == GASchedule.ScheduleID)
         .filter(
-            Assignment.CleanerID == cleaner_id,
+            *((*supervised_filters(user), Assignment.Status == "Completed") if is_supervisor(user)
+              else (Assignment.CleanerID == cleaner_id,)),
             cast(GASchedule.ScheduleDate, Date) == target_date,
         )
         .options(
@@ -250,9 +287,6 @@ def update_cleaner_assignment(
             assignment.EndTime = datetime.strptime(data.EndTime, "%H:%M:%S").time()
         except ValueError:
             pass
-    if data.CleanRating is not None:
-        assignment.CleanRating = data.CleanRating
-
     db.commit()
     db.refresh(assignment)
     return get_cleaner_assignment(db, assign_id, cleaner_id)

@@ -58,6 +58,7 @@ export default function ScheduleTaskDetailScreen() {
     const isToday = scheduleDate === today;
     // const isActive = isShiftActive(user?.Shift, scheduleDate);
     const isActive = true;
+    const isSupervisor = user?.Category === 'Penyelia';
 
     // TanStack Query for cleaner schedule data from backend
     const { data: scheduleData, isLoading, refetch, isRefetching } = useScheduleTasks(scheduleDate);
@@ -95,10 +96,10 @@ export default function ScheduleTaskDetailScreen() {
 
     // Check if user needs to clock in on today's schedule
     useEffect(() => {
-        if (isToday && scheduleData && !scheduleData.isAttended) {
+        if (user && !isSupervisor && isToday && scheduleData && !scheduleData.isAttended) {
             setClockInModalOpen(true);
         }
-    }, [isToday, scheduleData]);
+    }, [isToday, scheduleData, user, isSupervisor]);
 
     // Cascading filter handlers
     const handleSelectBlock = (block: string | null) => {
@@ -215,7 +216,11 @@ export default function ScheduleTaskDetailScreen() {
                 />
 
                 {/* Progress Card */}
-                <TaskProgress totalTasks={totalTasks} completedTasks={completedTasks} />
+                <TaskProgress
+                    totalTasks={totalTasks}
+                    completedTasks={isSupervisor ? spaces.flatMap((s) => s.tasks).filter((t) => t.CleanRating != null).length : completedTasks}
+                    label={isSupervisor ? 'rated' : 'completed'}
+                />
 
                 {/* Loading Skeleton */}
                 {isLoading && (
@@ -246,9 +251,9 @@ export default function ScheduleTaskDetailScreen() {
                 {!isLoading && spaces.length === 0 && (
                     <Card className="p-6 items-center justify-center gap-2 mt-4 bg-card border-border">
                         <ClockIcon size={32} />
-                        <Text size="lg" weight="bold">No Tasks Scheduled</Text>
+                        <Text size="lg" weight="bold">{isSupervisor ? 'Nothing To Rate' : 'No Tasks Scheduled'}</Text>
                         <Text size="sm" muted className="text-center px-4">
-                            No cleaning assignments are recorded for you on this date.
+                            {isSupervisor ? 'No completed tasks to rate yet on this date.' : 'No cleaning assignments are recorded for you on this date.'}
                         </Text>
                     </Card>
                 )}

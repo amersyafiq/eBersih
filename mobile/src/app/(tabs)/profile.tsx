@@ -1,12 +1,29 @@
-import { Pressable, ScrollView, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Card, Item, PANEL_THEMES, Switch, Text, useThemeMode } from 'panelui-native';
-import { useLogout } from '@/src/lib/api/auth';
+import { Avatar, Button, Card, Separator, Item, PANEL_THEMES, Switch, Text, useThemeMode } from 'panelui-native';
+import { useCurrentUser, useLogout } from '@/src/lib/api/auth';
 
-export default function SettingsScreen() {
+export default function ProfileScreen() {
     const insets = useSafeAreaInsets();
     const { family, mode, setFamily, toggleMode } = useThemeMode();
     const logout = useLogout();
+    const { data: user, isError, refetch } = useCurrentUser();
+
+    const details: [string, string | null | undefined][] = [
+        ['Email', user?.Email],
+        ['Phone', user?.PhoneNo],
+        ['Category', user?.Category],
+        ['Shift', user?.Shift],
+        ['Company', user?.company?.CompanyName],
+        ['Zone', user?.zone?.ZoneName],
+        ['Campus', user?.campus?.CampusName],
+    ];
+
+    const confirmLogout = () =>
+        Alert.alert('Log out', 'Are you sure you want to log out?', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Log out', style: 'destructive', onPress: () => { void logout(); } },
+        ]);
 
     return (
         <ScrollView
@@ -18,12 +35,27 @@ export default function SettingsScreen() {
                 gap: 24,
             }}
         >
-            <View className="gap-1">
-                <Text size="3xl" weight="bold">
-                    Settings
-                </Text>
-                <Text muted>Each family sets its own palette and its own corners.</Text>
-            </View>
+            <Text size="3xl" weight="bold">
+                Profile
+            </Text>
+
+            <Card className="p-4 gap-3">
+                <View className="flex-row items-center gap-3">
+                    <Avatar fallback={user?.Fullname?.charAt(0) ?? '?'} size="lg" />
+                    <View className="flex-1">
+                        <Text weight="semibold">{user?.Fullname ?? (isError ? 'Could not load profile' : 'Loading...')}</Text>
+                        <Text size="xs" muted>{user?.Role}</Text>
+                    </View>
+                    {isError && <Button size="sm" variant="outline" onPress={() => { void refetch(); }}>Retry</Button>}
+                </View>
+                <Separator />
+                {details.map(([label, value]) => (
+                    <View key={label} className="flex-row justify-between gap-4">
+                        <Text size="sm" muted>{label}</Text>
+                        <Text size="sm" weight="medium" className="flex-1 text-right">{value || '–'}</Text>
+                    </View>
+                ))}
+            </Card>
 
             <View className="gap-3">
                 <Text size="sm" weight="medium" muted className="uppercase tracking-wider">
@@ -78,7 +110,7 @@ export default function SettingsScreen() {
                 </Card>
             </View>
 
-            <Button variant="destructive" onPress={logout}>
+            <Button variant="destructive" onPress={confirmLogout}>
                 Logout
             </Button>
 

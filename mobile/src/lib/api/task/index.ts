@@ -47,6 +47,7 @@ export function useUpdateTaskAssignment() {
             queryClient.invalidateQueries({ queryKey: ['cleaner_schedule_tasks'] });
             queryClient.invalidateQueries({ queryKey: ['cleaner_task_detail', variables.assignId] });
             queryClient.invalidateQueries({ queryKey: ['task_completed'] });
+            queryClient.invalidateQueries({ queryKey: ['cleaner_report'] });
             queryClient.invalidateQueries({ queryKey: ['cleaner_schedules'] });
         },
     });
@@ -66,5 +67,23 @@ export function useClockIn() {
             queryClient.invalidateQueries({ queryKey: ['cleaner_schedule_tasks'] });
             queryClient.invalidateQueries({ queryKey: ['cleaner_schedules'] });
         },
+    });
+}
+
+
+export function useRateAssignment() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ assignId, rating }: { assignId: number; rating: number }) =>
+            apiClient<CleanerTaskItem>(`/task/assignment/${assignId}/rating`, {
+                method: 'POST',
+                body: JSON.stringify({ CleanRating: rating }),
+            }),
+        // also refetch after a 409, to show the rating that already exists
+        onSettled: () => Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['cleaner_schedule_tasks'] }),
+            queryClient.invalidateQueries({ queryKey: ['task_completed'] }),
+        ]),
     });
 }

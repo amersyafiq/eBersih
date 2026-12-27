@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
     KeyboardAvoidingView,
+    Alert,
     Platform,
+    RefreshControl,
     ScrollView,
     TextInput,
     View,
@@ -27,9 +29,9 @@ import {
     Trash2,
 } from 'lucide-react-native';
 import { SoftBackground } from '@/src/components/ui/soft-background';
+import { useCancelLeave, useCreateLeave, useMyLeave } from '@/src/lib/api/leave';
+import { LeaveStatus, LeaveType } from '@/src/lib/api/leave/types';
 
-type LeaveType = 'Annual' | 'Medical' | 'Emergency';
-type LeaveStatus = 'Pending' | 'Approved' | 'Rejected';
 type StatusFilter = 'All' | LeaveStatus;
 
 interface LeaveApplication {
@@ -41,8 +43,15 @@ interface LeaveApplication {
     reason: string;
     status: LeaveStatus;
     createdAt: string;
-    reviewedBy?: string | null;
+    reviewedBy: string | null;
 }
+
+// Yearly entitlement isn't stored in the database yet
+const ENTITLEMENTS: [LeaveType, number, string][] = [
+    ['Annual', 12, 'bg-yellow-200'],
+    ['Medical', 14, 'bg-blue-200'],
+    ['Emergency', 3, 'bg-red-200'],
+];
 
 const LEAVE_TYPES: LeaveType[] = ['Annual', 'Medical', 'Emergency'];
 
@@ -51,53 +60,6 @@ const REASON_PRESETS: Record<LeaveType, string[]> = {
     Medical: ['Clinic appointment', 'Medical check-up', 'Fever / Unwell (MC)'],
     Emergency: ['Family emergency', 'Urgent household issue', 'Transport breakdown'],
 };
-
-const INITIAL_MOCK_APPLICATIONS: LeaveApplication[] = [
-    {
-        leaveID: 104,
-        leaveType: 'Annual',
-        startDate: '2026-12-14',
-        endDate: '2026-12-15',
-        days: 2,
-        reason: 'Attending sister wedding ceremony in Melaka.',
-        status: 'Pending',
-        createdAt: '2026-12-08',
-        reviewedBy: null,
-    },
-    {
-        leaveID: 103,
-        leaveType: 'Medical',
-        startDate: '2026-11-23',
-        endDate: '2026-11-23',
-        days: 1,
-        reason: 'Fever and clinic appointment (MC attached).',
-        status: 'Approved',
-        createdAt: '2026-11-22',
-        reviewedBy: 'En. Hafiz (Contractor Admin)',
-    },
-    {
-        leaveID: 102,
-        leaveType: 'Emergency',
-        startDate: '2026-11-11',
-        endDate: '2026-11-11',
-        days: 1,
-        reason: 'Urgent family matter at home.',
-        status: 'Approved',
-        createdAt: '2026-11-11',
-        reviewedBy: 'En. Hafiz (Contractor Admin)',
-    },
-    {
-        leaveID: 101,
-        leaveType: 'Annual',
-        startDate: '2026-10-19',
-        endDate: '2026-10-21',
-        days: 3,
-        reason: 'Personal holiday trip.',
-        status: 'Rejected',
-        createdAt: '2026-10-15',
-        reviewedBy: 'En. Hafiz (Contractor Admin)',
-    },
-];
 
 function formatLocalDate(date: Date): string {
     const year = date.getFullYear();
@@ -145,9 +107,23 @@ export default function CleanerRequestScreen() {
     // Toggle between Leave Request Form and Applications List
     const [showApplications, setShowApplications] = useState(false);
 
-    // Mock applications state
-    const [applications, setApplications] = useState<LeaveApplication[]>(
-        INITIAL_MOCK_APPLICATIONS
+    const { data, isError, error, refetch, isRefetching } = useMyLeave();
+    const createLeave = useCreateLeave();
+    const cancelLeave = useCancelLeave();
+
+    const applications = useMemo<LeaveApplication[]>(
+        () => (data ?? []).map((l) => ({
+            leaveID: l.LeaveID,
+            leaveType: l.LeaveType,
+            startDate: l.StartDate,
+            endDate: l.EndDate,
+            days: calculateInclusiveDays(l.StartDate, l.EndDate),
+            reason: l.Reason,
+            status: l.Status,
+            createdAt: l.CreatedAt.slice(0, 10),
+            reviewedBy: l.ReviewedBy,
+        })),
+        [data]
     );
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
 
@@ -199,28 +175,33 @@ export default function CleanerRequestScreen() {
             return;
         }
 
-        const newApplication: LeaveApplication = {
-            leaveID: Date.now(),
-            leaveType,
-            startDate: startDate.trim(),
-            endDate: endDate.trim(),
-            days: requestedDays,
-            reason: reason.trim(),
-            status: 'Pending',
-            createdAt: formatLocalDate(new Date()),
-            reviewedBy: null,
+        const payload = {
+            LeaveType: leaveType,
+            StartDate: startDate.trim(),
+            EndDate: endDate.trim(),
+            Reason: reason.trim(),
         };
 
-        setApplications((prev) => [newApplication, ...prev]);
-        setLastSubmitted(newApplication);
-        setReason('');
-        setFormError(null);
-        setSuccessModalOpen(true);
+        createLeave.mutate(payload, {
+            onSuccess: () => {
+                setLastSubmitted({
+                    leaveID: 0, leaveType, startDate: payload.StartDate, endDate: payload.EndDate,
+                    days: requestedDays, reason: payload.Reason, status: 'Pending',
+                    createdAt: formatLocalDate(new Date()), reviewedBy: null,
+                });
+                setReason('');
+                setFormError(null);
+                setSuccessModalOpen(true);
+            },
+            onError: (e) => setFormError(e.message),
+        });
     };
 
     const handleCancelPending = (leaveID: number) => {
-        setApplications((prev) => prev.filter((item) => item.leaveID !== leaveID));
+        cancelLeave.mutate(leaveID, { onError: (e) => Alert.alert('Could not cancel', e.message) });
     };
+
+    const refreshControl = <RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} />;
 
     // -------------------------------------------------------------------------
     // VIEW 2: Submitted Applications Screen (opened via "Applications" button)
@@ -253,6 +234,7 @@ export default function CleanerRequestScreen() {
                 <ScrollView
                     className="flex-1"
                     showsVerticalScrollIndicator={false}
+                    refreshControl={refreshControl}
                     contentContainerStyle={{
                         paddingTop: 12,
                         paddingBottom: 110,
@@ -280,8 +262,12 @@ export default function CleanerRequestScreen() {
                         )}
                     </ScrollView>
 
+                    {isError && (
+                        <Text size="xs" className="text-destructive text-center">{error.message}. Pull down to retry.</Text>
+                    )}
+
                     {/* Empty State */}
-                    {filteredApplications.length === 0 && (
+                    {!!data && filteredApplications.length === 0 && (
                         <Card className="p-6 bg-card border-border items-center gap-2 mt-2">
                             <ClipboardList size={28} color="#9ca3af" />
                             <Text size="base" weight="semibold">
@@ -341,6 +327,7 @@ export default function CleanerRequestScreen() {
                                         variant="ghost"
                                         size="sm"
                                         className="h-8 px-2"
+                                        disabled={cancelLeave.isPending}
                                         onPress={() => handleCancelPending(app.leaveID)}
                                     >
                                         <View className="flex-row items-center gap-1">
@@ -421,42 +408,20 @@ export default function CleanerRequestScreen() {
 
                     {/* Concise Leave Balance Summary */}
                     <View className="flex-row gap-1.5">
-                        <Card className="flex-1 p-3.5 bg-yellow-200 border-border gap-1">
-                            <Text size="xs" muted>
-                                Annual
-                            </Text>
-                            <Text weight="bold" className="text-xl">
-                                8
-                                <Text size="xs" muted>
-                                    {' '}
-                                    / 12d
-                                </Text>
-                            </Text>
-                        </Card>
-                        <Card className="flex-1 p-3.5 bg-blue-200 border-border gap-1">
-                            <Text size="xs" muted>
-                                Medical
-                            </Text>
-                            <Text weight="bold" className="text-xl">
-                                12
-                                <Text size="xs" muted>
-                                    {' '}
-                                    / 14d
-                                </Text>
-                            </Text>
-                        </Card>
-                        <Card className="flex-1 p-3.5 bg-red-200 border-border gap-1">
-                            <Text size="xs" muted>
-                                Emergency
-                            </Text>
-                            <Text weight="bold" className="text-xl">
-                                2
-                                <Text size="xs" muted>
-                                    {' '}
-                                    / 3d
-                                </Text>
-                            </Text>
-                        </Card>
+                        {ENTITLEMENTS.map(([type, total, color]) => {
+                            const used = applications
+                                .filter((a) => a.leaveType === type && a.status === 'Approved' && a.startDate.startsWith(String(today.getFullYear())))
+                                .reduce((sum, a) => sum + a.days, 0);
+                            return (
+                                <Card key={type} className={`flex-1 p-3.5 ${color} border-border gap-1`}>
+                                    <Text size="xs" muted>{type}</Text>
+                                    <Text weight="bold" className="text-xl">
+                                        {data ? Math.max(0, total - used) : '–'}
+                                        <Text size="xs" muted> / {total}d</Text>
+                                    </Text>
+                                </Card>
+                            );
+                        })}
                     </View>
 
                     {/* Leave Request Form Card */}
@@ -582,6 +547,7 @@ export default function CleanerRequestScreen() {
                                 placeholder="Briefly explain your reason for leave..."
                                 placeholderTextColor="#9ca3af"
                                 multiline
+                                maxLength={255}
                                 numberOfLines={3}
                                 textAlignVertical="top"
                                 className="border border-border rounded-xl px-3.5 py-3 min-h-[88px] text-sm text-foreground bg-background"
@@ -620,11 +586,12 @@ export default function CleanerRequestScreen() {
                             size="lg"
                             className="w-full rounded-full"
                             onPress={handleSubmit}
+                            disabled={createLeave.isPending}
                         >
                             <View className="flex-row items-center justify-center gap-2">
                                 <Send size={16} color="#ffffff" />
                                 <Text size="base" className="text-white font-semibold">
-                                    Submit Leave Request
+                                    {createLeave.isPending ? 'Submitting...' : 'Submit Leave Request'}
                                 </Text>
                             </View>
                         </Button>

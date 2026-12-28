@@ -14,6 +14,8 @@ from ..config import database
 from ..service import ga_service
 from ..service.ga_service import Assignment
 
+import os
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 router = APIRouter(
     prefix="/ga",
@@ -491,6 +493,154 @@ class DisplayMgr:
         return report
 
 
+def run_zone_ga(
+    zone_id: int,
+    schedule_date: datetime,
+    use_restart: bool,
+    crossover_type: CrossoverType,
+    mutation_type: MutationType,
+    seed: Optional[int],
+    save_to_db: bool,
+    include_history: bool,
+):
+    triggered_at = datetime.now()
+    db = database.SessionLocal()
+
+    try:
+        dbMgr = ga_service.DBMgr(db, zone_id, schedule_date)
+        run_context = RunContext(dbMgr, seed)
+        capacity = DisplayMgr.capacity_report(dbMgr)
+
+        if dbMgr.get_number_of_cleaners() == 0:
+            return {
+                "ZoneID": zone_id,
+                "Success": False,
+                "Error": "No available cleaners in this zone for the selected date.",
+            }
+        if dbMgr.get_number_of_spacejobs() == 0:
+            return {
+                "ZoneID": zone_id,
+                "Success": False,
+                "Error": "No available space jobs found in this zone for the selected date.",
+            }
+
+        best_schedule, best_gen, restart_count, fitness_history = find_fittest_schedule(
+            run_context,
+            use_restart=use_restart,
+            max_generations=MAX_GENERATIONS,
+            population_size=POPULATION_SIZE,
+            crossover_type=crossover_type,
+            mutation_type=mutation_type,
+        )
+        completed_at = datetime.now()
+
+        schedule_id = None
+        if save_to_db:
+            ga_schedule = models.GASchedule(
+                ScheduleDate=schedule_date,
+                TriggeredAt=triggered_at,
+                CompletedAt=completed_at,
+                FitnessValue=round(best_schedule.get_fitness(), 6),
+                Generations=len(fitness_history) - 1,
+                TotalTasks=dbMgr.get_number_of_tasks(),
+                TotalCleaners=dbMgr.get_number_of_cleaners(),
+                ZoneID=zone_id,
+            )
+            db.add(ga_schedule)
+            db.flush()
+            schedule_id = ga_schedule.ScheduleID
+
+            db.bulk_save_objects([
+                models.FitnessHistory(
+                    Generation=h["generation"],
+                    BestFitness=h["best_fitness"],
+                    AvgFitness=h["avg_fitness"],
+                    IsRestart=h["is_restart"],
+                    ScheduleID=schedule_id,
+                )
+                for h in fitness_history
+            ])
+
+            assignment_rows = []
+            for a in best_schedule.get_assignments():
+                c = a.get_cleaner()
+                if c is None:
+                    continue
+                job = a.get_spacejob()
+                for st in job.get_spacetasks():
+                    assignment_rows.append(
+                        models.Assignment(
+                            Status="Pending",
+                            EstimatedDuration=st.get_estimated_duration(),
+                            SpaceID=job.get_space().get_space_id(),
+                            TaskID=st.get_task().get_task_id(),
+                            ScheduleID=schedule_id,
+                            CleanerID=c.get_user_id(),
+                        )
+                    )
+            db.bulk_save_objects(assignment_rows)
+            db.commit()
+
+        cleaners = {}
+        unassigned = []
+        for a in best_schedule.get_assignments():
+            c = a.get_cleaner()
+            job = a.get_spacejob()
+            if c is None:
+                unassigned.append(str(job))
+                continue
+            entry = cleaners.setdefault(c.get_user_id(), {
+                "CleanerID": c.get_user_id(),
+                "FullName": c.get_fullname(),
+                "Category": c.get_category(),
+                "Shift": c.get_shift(),
+                "TotalAssignedDuration": 0,
+                "AssignedFloors": set(),
+                "AssignedJobs": [],
+            })
+            entry["TotalAssignedDuration"] += job.get_total_duration()
+            entry["AssignedFloors"].add(job.get_space().get_floor_id())
+            entry["AssignedJobs"].append(str(job))
+
+        for entry in cleaners.values():
+            entry["AssignedFloors"] = sorted(entry["AssignedFloors"])
+
+        return {
+            "ZoneID": zone_id,
+            "Success": True,
+            "ScheduleID": schedule_id,
+            "Time": completed_at.isoformat(),
+            "ExecutionSeconds": round((completed_at - triggered_at).total_seconds(), 3),
+            "Settings": {
+                "UseRestart": use_restart,
+                "CrossoverType": crossover_type.value if hasattr(crossover_type, "value") else crossover_type,
+                "MutationType": mutation_type.value if hasattr(mutation_type, "value") else mutation_type,
+                "PopulationSize": POPULATION_SIZE,
+                "MaxGenerations": MAX_GENERATIONS,
+                "Seed": seed,
+            },
+            "BestGeneration": best_gen,
+            "TotalGenerations": len(fitness_history) - 1,
+            "RestartCount": restart_count,
+            "Fitness": round(best_schedule.get_fitness(), 6),
+            "Capacity": capacity,
+            "FitnessBreakdown": best_schedule.get_fitness_breakdown(),
+            "Violations": len(best_schedule.get_violations()),
+            "UnassignedJobs": unassigned,
+            "FitnessHistory": fitness_history if include_history else [],
+            "Cleaners": list(cleaners.values()),
+        }
+    except Exception as e:
+        db.rollback()
+        return {
+            "ZoneID": zone_id,
+            "Success": False,
+            "Error": str(e),
+        }
+    finally:
+        db.close()
+        
+
 @router.post("/run", status_code=status.HTTP_201_CREATED)
 def generate_schedule(
     zone_id: int,
@@ -500,127 +650,76 @@ def generate_schedule(
     mutation_type: MutationType = MutationType.NEIGHBOR,
     seed: Optional[int] = None,
     save_to_db: bool = False,
-    db: Session = Depends(database.get_db),
+    include_history: bool = False,
     api_key: str = Depends(oauth2.require_system_key)
 ):
-    triggeredAt = datetime.now()
-    dbMgr = ga_service.DBMgr(db, zone_id, schedule_date)
-    run_context = RunContext(dbMgr, seed)
-    capacity = DisplayMgr.capacity_report(dbMgr)
-
-    if dbMgr.get_number_of_cleaners() == 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="No available cleaners in this zone for the selected date."
-        )
-    if dbMgr.get_number_of_spacejobs() == 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="No available space jobs found in this zone for the selected date."
-        )
-
-    best_schedule, best_gen, restart_count, fitness_history = find_fittest_schedule(
-        run_context,
-        use_restart=use_restart, 
-        max_generations=MAX_GENERATIONS, 
-        population_size=POPULATION_SIZE,
+    result = run_zone_ga(
+        zone_id=zone_id,
+        schedule_date=schedule_date,
+        use_restart=use_restart,
         crossover_type=crossover_type,
-        mutation_type=mutation_type
+        mutation_type=mutation_type,
+        seed=seed,
+        save_to_db=save_to_db,
+        include_history=include_history,
     )
-    completedAt = datetime.now()
 
-    schedule_id = None
-    if save_to_db:
-        ga_schedule = models.GASchedule(
-            ScheduleDate=schedule_date,
-            TriggeredAt=triggeredAt,
-            CompletedAt=completedAt,
-            FitnessValue=round(best_schedule.get_fitness(), 6),
-            Generations=len(fitness_history) - 1,
-            TotalTasks=dbMgr.get_number_of_tasks(),
-            TotalCleaners=dbMgr.get_number_of_cleaners(),
-            ZoneID=zone_id,
+    if not result["Success"]:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=result["Error"],
         )
-        db.add(ga_schedule)
-        db.flush()
-        schedule_id = ga_schedule.ScheduleID
 
-        db.bulk_save_objects([
-            models.FitnessHistory(
-                Generation=h["generation"],
-                BestFitness=h["best_fitness"],
-                AvgFitness=h["avg_fitness"],
-                IsRestart=h["is_restart"],
-                ScheduleID=schedule_id,
+    return result
+    
+
+@router.post("/run-all", status_code=status.HTTP_201_CREATED)
+def generate_all_schedules(
+    zone_id: int,
+    schedule_date: datetime,
+    use_restart: bool = True,
+    crossover_type: CrossoverType = CrossoverType.TWO_POINT,
+    mutation_type: MutationType = MutationType.NEIGHBOR,
+    seed: Optional[int] = None,
+    save_to_db: bool = False,
+    include_history: bool = False,
+    db: Session = Depends(database.get_db),
+    api_key: str = Depends(oauth2.require_system_key)
+):    
+    zone_ids = [
+        z.ZoneID
+        for z in db.query(models.Zone.ZoneID).order_by(models.Zone.ZoneID).all()
+    ]
+    if not zone_ids:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No zones found.",
+        )
+
+    max_workers = min(len(zone_ids), os.cpu_count() or 1, 4)
+    results = []
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+        futures = [
+            executor.submit(
+                run_zone_ga,
+                zone_id,
+                schedule_date,
+                use_restart,
+                crossover_type,
+                mutation_type,
+                seed,
+                save_to_db,
+                include_history,
             )
-            for h in fitness_history
-        ])
+            for zone_id in zone_ids
+        ]
+        for future in as_completed(futures):
+            results.append(future.result())
 
-        assignment_rows = []
-        for a in best_schedule.get_assignments():
-            c = a.get_cleaner()
-            if c is None:
-                continue
-            job = a.get_spacejob()
-            for st in job.get_spacetasks():
-                assignment_rows.append(
-                    models.Assignment(
-                        Status="Pending",
-                        EstimatedDuration=st.get_estimated_duration(),
-                        SpaceID=job.get_space().get_space_id(),
-                        TaskID=st.get_task().get_task_id(),
-                        ScheduleID=schedule_id,
-                        CleanerID=c.get_user_id(),
-                    )
-                )
-        db.bulk_save_objects(assignment_rows)
-        db.commit()
-
-    cleaners = {}
-    unassigned = []
-    for a in best_schedule.get_assignments():
-        c = a.get_cleaner()
-        job = a.get_spacejob()
-        if c is None: 
-            unassigned.append(str(job))
-            continue
-        entry = cleaners.setdefault(c.get_user_id(), {
-            "CleanerID": c.get_user_id(),
-            "FullName": c.get_fullname(),
-            "Category": c.get_category(),
-            "Shift": c.get_shift(),
-            "TotalAssignedDuration": 0,
-            "AssignedFloors": set(),
-            "AssignedJobs": [],
-        })
-        entry["TotalAssignedDuration"] += job.get_total_duration()
-        entry["AssignedFloors"].add(job.get_space().get_floor_id())
-        entry["AssignedJobs"].append(str(job))
-
-    for entry in cleaners.values():
-        entry["AssignedFloors"] = sorted(entry["AssignedFloors"])
-
+    # Preserve consistent ZoneID order
+    results.sort(key=lambda r: r["ZoneID"])
     return {
-        "Success": True,
-        "ScheduleID": schedule_id,
-        "Time": completedAt,
-        "ExecutionSeconds": round((completedAt - triggeredAt).total_seconds(), 3),
-        "Settings": {
-            "UseRestart": use_restart,
-            "CrossoverType": crossover_type,
-            "MutationType": mutation_type,
-            "PopulationSize": POPULATION_SIZE,
-            "MaxGenerations": MAX_GENERATIONS,
-            "Seed": seed,
-        },
-        "BestGeneration": best_gen,
-        "TotalGenerations": len(fitness_history) - 1,
-        "RestartCount": restart_count,
-        "Fitness": round(best_schedule.get_fitness(), 6),
-        "Capacity": capacity,
-        "FitnessBreakdown": best_schedule.get_fitness_breakdown(),
-        "Violations": len(best_schedule.get_violations()),
-        "UnassignedJobs": unassigned,
-        "FitnessHistory": fitness_history,
-        "Cleaners": list(cleaners.values()),
+        "Success": all(r["Success"] for r in results),
+        "MaxWorker": max_workers,
+        "Results": results,
     }

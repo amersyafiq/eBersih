@@ -4,7 +4,7 @@ export type CrossoverType = "two_point" | "uniform";
 export type MutationType = "neighbor" | "random";
 
 export interface RunGAParams {
-    zone_id: number;
+    zone_id: number | "all";
     schedule_date: CalendarDate; // "YYYY-MM-DD"
     use_restart: boolean;
     crossover_type: CrossoverType;
@@ -64,7 +64,8 @@ export interface CleanerScheduleResult {
 }
 
 export interface GARunResponse {
-    Success: boolean;
+    ZoneID: number;
+    Success: true;
     ScheduleID: number | null;
     Time: string;
     ExecutionSeconds: number;
@@ -82,4 +83,16 @@ export interface GARunResponse {
     UnassignedJobs: string[];
     FitnessHistory: FitnessHistoryPoint[];
     Cleaners: CleanerScheduleResult[];
+}
+
+export interface GAZoneFailure {
+    ZoneID: number;
+    Success: false;
+    Error: string;
+}
+
+export interface GARunAllResponse {
+    Success: boolean;
+    MaxWorker: number;
+    Results: (GARunResponse | GAZoneFailure)[];
 }

@@ -173,7 +173,7 @@ export default function FacilityTable() {
                                 </span>
                             )}
                             {item.taskGroupName && (
-                                <span className="text-gray-400 truncate max-w-[140px]">
+                                <span className="text-gray-400 truncate max-w-35">
                                     • {item.taskGroupName}
                                 </span>
                             )}

@@ -3,7 +3,8 @@
 import { Card } from "@/src/components/tailgrids/core/card";
 import { Select, SelectContent, SelectIndicator, SelectItem, SelectTrigger, SelectValue } from "@/src/components/tailgrids/core/select";
 import { GAPerformanceReportResponse } from "@/src/services/api/report/types";
-import React, { useMemo } from "react";
+import { Button } from "@/src/components/tailgrids/core/button";
+import React, { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, } from "recharts";
 // Import Card, Select, SelectTrigger, SelectValue, SelectIndicator, SelectContent, SelectItem
 
@@ -29,6 +30,8 @@ export default function GAPerformanceChart({
     chartZone: string;
     onSelectChartZone: (zone: string) => void;
 }) {
+    const [showAvg, setShowAvg] = useState(true);
+
     const visibleZones = useMemo(() => {
         if (chartZone === "ALL") return result.ZonePerformances;
         return result.ZonePerformances.filter((z) => String(z.ZoneID) === chartZone);
@@ -45,6 +48,7 @@ export default function GAPerformanceChart({
                 }
                 const row = genMap.get(pt.generation)!;
                 row[zonePerf.ZoneCode] = pt.bestFitness;
+                row[`${zonePerf.ZoneCode}_avg`] = pt.avgFitness;
             });
         });
 
@@ -72,10 +76,10 @@ export default function GAPerformanceChart({
             <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
                     <h3 className="text-base font-semibold text-text-primary">
-                        Optimization Performance (Best Fitness by Generation)
+                        Optimization Performance (Fitness by Generation)
                     </h3>
                     <p className="text-xs text-text-tertiary">
-                        Schedule Date: {result.ScheduleDate} • Lower fitness indicates better
+                        Schedule Date: {result.ScheduleDate} - Lower fitness indicates better
                         workload equity and spatial compactness across{" "}
                         {visibleZones.length === 1
                             ? `${visibleZones[0].ZoneCode} (${visibleZones[0].ZoneName})`
@@ -83,6 +87,10 @@ export default function GAPerformanceChart({
                         .
                     </p>
                 </div>
+
+                <Button type="button" appearance="outline" size="xs" onClick={() => setShowAvg((v) => !v)}>
+                    {showAvg ? "Hide Avg Fitness" : "Show Avg Fitness"}
+                </Button>
 
                 {/* Quick Zone Filter (shown when multiple zones are loaded) */}
                 {result.ZonePerformances.length > 1 && (
@@ -137,9 +145,12 @@ export default function GAPerformanceChart({
                                 }}
                             />
                             <YAxis
+                                yAxisId="left"
                                 tick={{ fontSize: 12, fill: "#6B7280" }}
                                 domain={["auto", "auto"]}
                             />
+                            {/* Average fitness is on a much larger scale, so it gets its own axis */}
+                            {showAvg && <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: "#9CA3AF" }} domain={["auto", "auto"]} />}
                             <Tooltip
                                 labelFormatter={(gen) => `Generation ${gen}`}
                                 formatter={(val: number, name: string) => [
@@ -155,6 +166,7 @@ export default function GAPerformanceChart({
                                 <ReferenceLine
                                     key={`restart-${gen}`}
                                     x={gen}
+                                    yAxisId="left"
                                     stroke="#F97316"
                                     strokeDasharray="4 4"
                                     strokeWidth={1.2}
@@ -175,6 +187,7 @@ export default function GAPerformanceChart({
                             {singleZoneBestGen !== null && (
                                 <ReferenceLine
                                     x={singleZoneBestGen}
+                                    yAxisId="left"
                                     stroke="#10B981"
                                     strokeDasharray="3 3"
                                     strokeWidth={1.5}
@@ -191,6 +204,7 @@ export default function GAPerformanceChart({
                             {visibleZones.map((zonePerf, idx) => (
                                 <Line
                                     key={zonePerf.ZoneID}
+                                    yAxisId="left"
                                     type="monotone"
                                     dataKey={zonePerf.ZoneCode}
                                     name={`${zonePerf.ZoneCode} - ${zonePerf.ZoneName}`}
@@ -199,6 +213,21 @@ export default function GAPerformanceChart({
                                     dot={false}
                                     connectNulls
                                     activeDot={{ r: 4 }}
+                                />
+                            ))}
+                            {showAvg && visibleZones.map((zonePerf, idx) => (
+                                <Line
+                                    key={`avg-${zonePerf.ZoneID}`}
+                                    yAxisId="right"
+                                    type="monotone"
+                                    dataKey={`${zonePerf.ZoneCode}_avg`}
+                                    name={`${zonePerf.ZoneCode} average`}
+                                    stroke={ZONE_COLORS[idx % ZONE_COLORS.length]}
+                                    strokeWidth={1.2}
+                                    strokeDasharray="5 3"
+                                    strokeOpacity={0.55}
+                                    dot={false}
+                                    connectNulls
                                 />
                             ))}
                         </LineChart>

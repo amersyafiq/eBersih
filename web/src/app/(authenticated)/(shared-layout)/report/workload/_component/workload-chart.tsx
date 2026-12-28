@@ -80,7 +80,7 @@ export default function WorkloadDistributionChart({
                         Workload Distribution vs. Shift Capacity & Mean
                     </h3>
                     <p className="text-xs text-text-tertiary">
-                        Schedule Date: {result.ScheduleDate} • Assigned minutes per cleaner
+                        Schedule Date: {result.ScheduleDate} / Assigned minutes per cleaner
                         compared to shift limit ({shiftLimit}m) and mean ({poolMean}m).
                     </p>
                 </div>

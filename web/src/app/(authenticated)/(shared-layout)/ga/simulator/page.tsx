@@ -1,13 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import AllZonesResult from "./_component/simulator-allzones";
+import ZoneResult from "./_component/simulator-zoneresult";
 import { useRunGA } from "@/src/services/api/simulator/index";
-import { CrossoverType, GARunResponse, MutationType, RunGAParams } from "@/src/services/api/simulator/types";
-import CleanerAssignmentsTable from "./_component/simulator-cleanertable";
-import OptimizationPerformanceChart from "./_component/simulator-opc";
-import StatCard from "./_component/simulator-statcard";
-import ShiftUtilizationChart from "./_component/simulator-suc";
-import WorkloadDistributionChart from "./_component/simulator-wdc";
+import { CrossoverType, MutationType, RunGAParams } from "@/src/services/api/simulator/types";
 import { Card } from "@/src/components/tailgrids/core/card";
 import { Input } from "@/src/components/tailgrids/core/input";
 import { Label } from "@/src/components/tailgrids/core/label";
@@ -27,7 +24,7 @@ import { useReportFilters } from "@/src/services/api/report";
 
 export default function ARGASimulatorPage() {
     // --- Form State ---
-    const [zoneID, setZoneID] = useState<number>(1);
+    const [zoneID, setZoneID] = useState<string>("all");
     const [scheduleDate, setScheduleDate] = useState<CalendarDate | null>(
         today(getLocalTimeZone())
     );
@@ -37,19 +34,15 @@ export default function ARGASimulatorPage() {
     const [seed, setSeed] = useState<string>("1");
     const [saveToDb, setSaveToDb] = useState<boolean>(false);
 
-    // --- UI Chart Controls ---
-    const [showAvgFitness, setShowAvgFitness] = useState<boolean>(false);
-    const [poolSelection, setPoolSelection] = useState<{ result: GARunResponse; pool: string } | null>(null);
-    const [expandedCleanerId, setExpandedCleanerId] = useState<number | null>(null);
     const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
 
     const { data: filters, isLoading: filtersLoading } = useReportFilters();
     const { mutate: runGA, data: result, isPending, error, reset } = useRunGA();
 
-    const pools = result ? Object.keys(result.Capacity.Breakdown) : [];
-    const defaultPool = pools.find((pool) => pool.includes("Shift 1 - Pekerja Am")) ?? pools[0] ?? "ALL";
-    const selectedPool =
-        result && poolSelection && poolSelection.result === result ? poolSelection.pool : defaultPool;
+    const zoneName = (id: number) => {
+        const zone = filters?.zones.find((z) => Number(z.zoneID) === id);
+        return zone ? `${zone.zoneCode} - ${zone.zoneName}` : `Zone ${id}`;
+    };
 
     // Live elapsed timer while ARGA is running (~30-60s)
     useEffect(() => {
@@ -66,7 +59,7 @@ export default function ARGASimulatorPage() {
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         const payload: RunGAParams = {
-            zone_id: zoneID,
+            zone_id: zoneID === "all" ? "all" : Number(zoneID),
             schedule_date: scheduleDate ?? today(getLocalTimeZone()),
             use_restart: useRestart,
             crossover_type: crossoverType,
@@ -117,7 +110,7 @@ export default function ARGASimulatorPage() {
                                 <Select
                                     label="Zone"
                                     value={zoneID}
-                                    onChange={(key) => setZoneID(key)}
+                                    onChange={(key) => setZoneID(String(key))}
                                     placeholder="Select a Zone"
                                     aria-label="Zone"
                                     isRequired
@@ -128,6 +121,7 @@ export default function ARGASimulatorPage() {
                                         <SelectIndicator />
                                     </SelectTrigger>
                                     <SelectContent>
+                                        <SelectItem id="all">All Zones</SelectItem>
                                         {(filters?.zones ?? []).map((z) => (
                                             <SelectItem id={String(z.zoneID)} key={z.zoneID}>
                                                 {z.zoneCode} - {z.zoneName}
@@ -287,85 +281,9 @@ export default function ARGASimulatorPage() {
                     </Form>
                 </Card>
 
-                {result && (
-                    <div className="space-y-6">
-                        {/* 1. Top 4 Summary KPI Cards (TailGrids style matching Overview) */}
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                            <StatCard
-                                title="Best Fitness Score"
-                                value={result.Fitness.toFixed(4)}
-                                subtext={`Balance: ${result.FitnessBreakdown.balance_penalty.toFixed(2)} | Travel: ${result.FitnessBreakdown.travel_penalty.toFixed(2)}`}
-                                badge={
-                                    result.Violations === 0
-                                        ? { label: "0 Violations", tone: "success" }
-                                        : { label: `${result.Violations} Violations`, tone: "error" }
-                                }
-                            />
-                            <StatCard
-                                title="Convergence & Restarts"
-                                value={`Gen ${result.BestGeneration}`}
-                                subtext={`Total: ${result.TotalGenerations} / ${result.Settings.MaxGenerations} gens`}
-                                badge={{
-                                    label: result.Settings.UseRestart
-                                        ? `${result.RestartCount} Restarts`
-                                        : "No Restart",
-                                    tone: result.Settings.UseRestart ? "warning" : "primary",
-                                }}
-                            />
-                            <StatCard
-                                title="Overall Utilization"
-                                value={`${(result.Capacity.Overall.UtilizationRatio * 100).toFixed(1)}%`}
-                                subtext={`${result.Capacity.Overall.TotalTaskDuration} / ${result.Capacity.Overall.TotalCapacity} mins (${result.Capacity.Overall.TotalCleaners} cleaners)`}
-                                badge={{
-                                    label:
-                                        result.Capacity.Overall.UtilizationRatio <= 1 ? "Feasible" : "Overloaded",
-                                    tone: result.Capacity.Overall.UtilizationRatio <= 1 ? "success" : "error",
-                                }}
-                            />
-                            <StatCard
-                                title="Execution Time"
-                                value={`${result.ExecutionSeconds.toFixed(2)}s`}
-                                subtext={`Pop: ${result.Settings.PopulationSize} | Seed: ${result.Settings.Seed ?? "Random"}`}
-                                badge={{
-                                    label: result.Settings.UseRestart
-                                        ? `ARGA`
-                                        : "Standard GA",
-                                    tone: "primary",
-                                }}
-                            />
-                        </div>
-
-                        {/* 2. Chart 1: Optimization Performance (Fitness vs Generation + Restart Lines) */}
-                        <OptimizationPerformanceChart
-                            result={result}
-                            showAvgFitness={showAvgFitness}
-                            onToggleAvg={() => setShowAvgFitness((v) => !v)}
-                        />
-
-                        {/* 3. Charts 2 & 3 Side-by-Side on Large Screens */}
-                        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-                            <div className="xl:col-span-7">
-                                <WorkloadDistributionChart
-                                    result={result}
-                                    selectedPool={selectedPool}
-                                    onSelectPool={(pool) => setPoolSelection({ result, pool })}
-                                />
-                            </div>
-                            <div className="xl:col-span-5">
-                                <ShiftUtilizationChart result={result} />
-                            </div>
-                        </div>
-
-                        {/* 4. Cleaner Schedule Breakdown Table */}
-                        <CleanerAssignmentsTable
-                            result={result}
-                            expandedCleanerId={expandedCleanerId}
-                            onToggleExpand={(id) =>
-                                setExpandedCleanerId((prev) => (prev === id ? null : id))
-                            }
-                        />
-                    </div>
-                )}
+                {result && ("Results" in result
+                    ? <AllZonesResult result={result} zoneName={zoneName} />
+                    : <ZoneResult result={result} />)}
             </div>
 
 

@@ -308,7 +308,7 @@ export default function BuildingDetails({
                 <div className="flex items-start justify-between gap-2 px-4 py-3 relative z-10">
                     <div className="min-w-0">
                         <span className="text-[11px] font-normal uppercase tracking-wider text-text-primary">
-                            {buildingCode} • {scheduleDate}
+                            {buildingCode} - {scheduleDate}
                         </span>
                         <h2 className="text-base font-bold text-text-secondary truncate">{buildingName}</h2>
                     </div>
